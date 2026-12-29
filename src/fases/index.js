@@ -1,0 +1,22 @@
+import { CAPITULO_1 } from './cap01.js';
+
+export const CAPITULOS = [CAPITULO_1];
+
+// Roteiro dos próximos capítulos (ainda sem fases). Aparece no mapa como "em construção".
+export const ROTEIRO = [
+  { n: 2, titulo: 'Relés e controle eletromecânico' },
+  { n: 3, titulo: 'Semicondutores e transistores' },
+  { n: 4, titulo: 'Portas lógicas' },
+  { n: 5, titulo: 'Memória, tempo e sinais' },
+  { n: 6, titulo: 'Primeiros passos com ESP32' },
+  { n: 7, titulo: 'Prototipagem completa com ESP32' },
+  { n: 8, titulo: 'Peças de bancada: matriz de LED, MP3, ponte H, servo, infravermelho' },
+];
+
+export const FASES = CAPITULOS.flatMap((c) => c.fases.map((f, i) => ({ ...f, cap: c.n, n: i + 1 })));
+
+// Em que fase cada peça passa a existir no modo Bancada.
+export const LIBERA_PECA = {
+  fonte: 'c1-02', lampada: 'c1-02', chave: 'c1-03', botao: 'c1-04', motor: 'c1-04',
+  resistor: 'c1-06', led: 'c1-06', comutadora: 'c1-13', buzzer: 'c1-15', trilha: 'c1-15',
+};

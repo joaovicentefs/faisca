@@ -1,0 +1,65 @@
+// Geometria das peças no tabuleiro: posição dos pinos (relativa ao centro da peça),
+// direção de saída do fio e meia-extensão do corpo. Puro, usado pela interface e pelo verificador.
+import { pinosDe } from '../motor/modelos.js';
+
+const CIMA = [0, -1], BAIXO = [0, 1], ESQ = [-1, 0], DIR = [1, 0], LIVRE = [0, 0];
+
+export const GEOMETRIA = {
+  fonte:      { meia: [56, 70], pinos: { pos: { x: -26, y: -66, dir: CIMA, rotulo: '+' }, neg: { x: 26, y: -66, dir: CIMA, rotulo: 'GND' } } },
+  lampada:    { meia: [38, 50], pinos: { a: { x: -20, y: 50, dir: BAIXO }, b: { x: 20, y: 50, dir: BAIXO } } },
+  led:        { meia: [26, 48], pinos: { a: { x: -20, y: 48, dir: BAIXO, rotulo: '+' }, k: { x: 20, y: 48, dir: BAIXO, rotulo: '−' } } },
+  resistor:   { meia: [50, 16], pinos: { a: { x: -50, y: 0, dir: ESQ }, b: { x: 50, y: 0, dir: DIR } } },
+  chave:      { meia: [50, 24], pinos: { a: { x: -50, y: 0, dir: ESQ }, b: { x: 50, y: 0, dir: DIR } } },
+  botao:      { meia: [44, 30], pinos: { a: { x: -44, y: 0, dir: ESQ }, b: { x: 44, y: 0, dir: DIR } } },
+  motor:      { meia: [38, 52], pinos: { a: { x: -20, y: 52, dir: BAIXO }, b: { x: 20, y: 52, dir: BAIXO } } },
+  buzzer:     { meia: [32, 48], pinos: { pos: { x: -20, y: 48, dir: BAIXO, rotulo: '+' }, neg: { x: 20, y: 48, dir: BAIXO, rotulo: '−' } } },
+  comutadora: { meia: [48, 40], pinos: { c: { x: 0, y: 40, dir: BAIXO, rotulo: 'C' }, a: { x: -34, y: -36, dir: CIMA, rotulo: 'A' }, b: { x: 34, y: -36, dir: CIMA, rotulo: 'B' } } },
+};
+
+function girar([x, y], rot) {
+  switch (((rot % 360) + 360) % 360) {
+    case 90: return [-y, x];
+    case 180: return [-x, -y];
+    case 270: return [y, -x];
+    default: return [x, y];
+  }
+}
+
+export function pinoLocal(peca, pino) {
+  if (peca.tipo === 'trilha') {
+    const n = peca.props?.n ?? 3;
+    const passo = peca.props?.passo ?? 60;
+    const i = Number(pino.slice(1));
+    return { x: (i - (n - 1) / 2) * passo, y: 0, dir: LIVRE };
+  }
+  const g = GEOMETRIA[peca.tipo]?.pinos[pino];
+  if (!g) throw new Error(`Pino ${pino} não existe em ${peca.tipo}`);
+  return g;
+}
+
+// Posição do pino em coordenadas do tabuleiro, já com a rotação da peça.
+export function posicaoPino(peca, pino) {
+  const g = pinoLocal(peca, pino);
+  const [x, y] = girar([g.x, g.y], peca.rot ?? 0);
+  const dir = girar(g.dir, peca.rot ?? 0);
+  return { x: peca.x + x, y: peca.y + y, dir, rotulo: g.rotulo };
+}
+
+export function meiaExtensao(peca) {
+  if (peca.tipo === 'trilha') {
+    const n = peca.props?.n ?? 3;
+    const passo = peca.props?.passo ?? 60;
+    const w = ((n - 1) * passo) / 2 + 22;
+    return (peca.rot ?? 0) % 180 === 0 ? [w, 14] : [14, w];
+  }
+  const [w, h] = GEOMETRIA[peca.tipo].meia;
+  return (peca.rot ?? 0) % 180 === 0 ? [w, h] : [h, w];
+}
+
+export function todosOsPinos(circ) {
+  const lista = [];
+  for (const p of circ.pecas) {
+    for (const pino of pinosDe(p)) lista.push({ ref: p.id + '.' + pino, peca: p, pino, ...posicaoPino(p, pino) });
+  }
+  return lista;
+}

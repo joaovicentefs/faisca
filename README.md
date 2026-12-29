@@ -1,0 +1,74 @@
+# Faísca
+
+Jogo web em português que ensina eletrônica ligando fios com o dedo, do liga/desliga até o ESP32.
+Estado atual: motor de simulação, capítulo 1 completo (18 fases, com lógica E, OU, NÃO e XOR feita de chaves), modo Bancada, som e PWA.
+
+**Jogar:** https://joaovicentefs.github.io/faisca/
+
+## Rodar no computador
+
+Não tem build nem dependência. Qualquer servidor de arquivos estáticos serve:
+
+```bash
+npm start            # abre em http://localhost:5173
+# ou
+python3 -m http.server 5173
+```
+
+Abrir o `index.html` direto do disco não funciona, porque o navegador bloqueia módulos em `file://`.
+
+## Verificar as fases
+
+```bash
+npm test             # node tools/verificar-fases.mjs
+```
+
+O script roda no Node, sem navegador, e confere cada fase no próprio motor de simulação: ID único, peças
+no catálogo, pinos válidos, pinos longe o bastante para o dedo, estado inicial não resolvido, solução de
+referência aprovada, armadilhas (LED sem resistor, curto, série no lugar de paralelo) detectadas e
+ausência de fases duplicadas. Também testa a física básica do motor (LED com 220 Ω em 5 V dá 13 mA).
+
+## Instalar como app (PWA)
+
+O jogo é publicado no GitHub Pages a cada push na `main`: o workflow em `.github/workflows/pages.yml`
+roda o verificador das fases e, se passar, publica. Abra https://joaovicentefs.github.io/faisca/ no celular.
+
+- **iPhone (Safari):** abra o endereço, toque em Compartilhar e depois em "Adicionar à Tela de Início".
+- **Android (Chrome):** abra o endereço, toque no menu de três pontos e depois em "Instalar app".
+
+Depois da primeira visita o jogo funciona sem internet. No iPhone, o som respeita a chave de silencioso.
+A versão do cache é trocada sozinha a cada publicação; o aparelho pega o jogo novo na segunda vez que abrir.
+
+## Como o projeto está organizado
+
+```
+index.html, css/app.css        telas e visual
+src/app.js                     telas, progresso, regras de fase, cartões
+src/motor/                     simulação pura (roda igual no navegador e no Node)
+  solver.js                    sistema linear
+  modelos.js                   modelo elétrico de cada peça
+  sim.js                       análise nodal, diodos, curto, sobrecorrente
+  validar.js                   tabela de testes por cenário
+src/pecas/geometria.js         posição dos pinos de cada peça
+src/fases/cap01.js             as 15 fases, declarativas
+src/ui/                        tabuleiro (toque, fios, zoom), desenho das peças, som, progresso
+tools/verificar-fases.mjs      verificação automática
+sw.js, manifest.webmanifest    PWA
+```
+
+## Criar uma fase
+
+Cada fase é um objeto em `src/fases/capNN.js`: peças com posição, fios iniciais, entradas, tabela de
+testes (`quando` → `espera`), `par` de fios, `solucao` de referência e `armadilhas`. Rode `npm test`:
+se a solução não passar no motor ou dois pinos ficarem colados, o script diz qual fase e por quê.
+
+Para uma peça nova: modelo elétrico em `src/motor/modelos.js` (com as primitivas R, V e D), pinos em
+`src/pecas/geometria.js`, desenho em `src/ui/desenho.js` e a fase que a libera em `src/fases/index.js`.
+
+## O que ainda não existe
+
+Capítulos 2 a 7 (relés, transistores, portas lógicas, memória e tempo, ESP32) e a trilha de peças de
+bancada. O motor já tem o formato para recebê-los: relé e transistor entram como modelos com estado
+interno, capacitor pede passo de tempo, e o painel de regras do ESP32 é uma tela nova sobre o mesmo tabuleiro.
+
+Fontes: Fredoka e JetBrains Mono (SIL Open Font License, arquivos em `fonts/`).

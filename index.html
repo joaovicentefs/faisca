@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Faísca</title>
+<meta name="claude:search" content="Faísca é um jogo em português que ensina eletrônica ligando fios com o dedo: fonte, lâmpada, chave, botão, LED com resistor, série, paralelo e chave de duas posições. O jogador puxa fios de pino a pino sobre um tapete de bancada verde, vê a corrente correr e passa por 15 fases com testes ao vivo, além de um modo livre de bancada. Parece um simulador de circuitos em forma de quebra-cabeça, primeiro capítulo de um caminho até o ESP32.">
+<meta name="description" content="Jogo que ensina eletrônica ligando fios, do liga/desliga ao ESP32.">
+<meta name="theme-color" content="#0c2b27">
+<meta name="color-scheme" content="dark">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Faísca">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icone.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="stylesheet" href="css/app.css">
+<!-- Com internet, as fontes vêm do Google Fonts; sem internet (PWA instalado), valem os arquivos locais de fonts/. -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&amp;family=JetBrains+Mono:wght@500;700&amp;display=swap">
+</head>
+<body>
+<svg class="defs-globais" width="0" height="0" aria-hidden="true" focusable="false"><defs id="defs"></defs></svg>
+
+<main id="inicio" class="tela">
+  <header class="topo">
+    <div class="marca">
+      <svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="22" fill="#ffcf3f"/><path d="M27 8L13 27h9l-3 13 16-21h-9z" fill="#0c2b27"/></svg>
+      <h1>Faísca</h1>
+    </div>
+    <button class="icone btn-som" type="button" aria-label="Som"></button>
+  </header>
+
+  <section class="heroi">
+    <p class="lema">Eletrônica se aprende ligando fio.</p>
+    <svg class="heroi-fio" viewBox="0 0 360 96" aria-hidden="true">
+      <path class="h-borda" d="M-10 62H96C132 62 128 30 164 30H236C268 30 262 62 300 62"/>
+      <path class="h-cor" d="M-10 62H96C132 62 128 30 164 30H236C268 30 262 62 300 62"/>
+      <path class="h-fluxo" d="M-10 62H96C132 62 128 30 164 30H236C268 30 262 62 300 62"/>
+      <circle cx="318" cy="56" r="40" fill="#ffc94a" opacity=".28"/>
+      <circle cx="318" cy="56" r="22" fill="#ffd65c"/>
+      <circle cx="318" cy="56" r="22" fill="none" stroke="#fff6cf" stroke-width="2"/>
+      <circle cx="96" cy="62" r="6" fill="#e8b04a" stroke="#8a6417"/><circle cx="164" cy="30" r="6" fill="#e8b04a" stroke="#8a6417"/><circle cx="236" cy="30" r="6" fill="#e8b04a" stroke="#8a6417"/>
+    </svg>
+    <button id="btn-continuar" class="continuar" type="button" data-fase=""></button>
+    <p id="inicio-progresso" class="progresso mono"></p>
+  </section>
+
+  <div id="capitulos"></div>
+
+  <div class="atalhos">
+    <button id="btn-bancada" class="atalho" type="button"><b>Bancada livre</b><span id="bancada-sub"></span></button>
+    <button id="btn-cartoes" class="atalho" type="button"><b>Cartões</b><span id="cartoes-sub"></span></button>
+  </div>
+
+  <section class="em-obra">
+    <h3>Em construção</h3>
+    <p>Esta é a primeira fatia do jogo. Os próximos capítulos chegam por aqui:</p>
+    <ol id="roteiro"></ol>
+  </section>
+
+  <footer class="pe">
+    <label for="chk-teste"><input type="checkbox" id="chk-teste"> Modo teste: liberar todas as fases e peças</label>
+    <p class="mono">FAÍSCA 0.1 · CAPÍTULO 1</p>
+  </footer>
+</main>
+
+<section id="jogo" class="tela" hidden>
+  <header class="barra">
+    <button id="btn-voltar" class="icone" type="button" aria-label="Voltar ao mapa"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <div class="barra-titulo"><span id="fase-n" class="mono"></span><strong id="fase-titulo"></strong></div>
+    <button id="btn-desfazer" class="icone" type="button" aria-label="Desfazer" disabled><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6L4 10l4 4"/><path d="M4 10h10a5 5 0 0 1 0 10h-3"/></svg></button>
+    <button id="btn-refazer" class="icone" type="button" aria-label="Refazer" disabled><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 6l4 4-4 4"/><path d="M20 10H10a5 5 0 0 0 0 10h3"/></svg></button>
+    <button class="icone btn-som" type="button" aria-label="Som"></button>
+  </header>
+
+  <div class="dica">
+    <p id="dica-texto"></p>
+    <button id="btn-dica" class="pilula" type="button"></button>
+    <button id="btn-limpar" class="pilula" type="button" hidden>Limpar mesa</button>
+  </div>
+
+  <div class="mesa">
+    <svg id="tab" class="tab" role="application" aria-label="Tabuleiro do circuito: arraste de um pino a outro para ligar um fio"></svg>
+    <button id="btn-centro" class="flutuante" type="button" aria-label="Centralizar o circuito"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 3v4M12 17v4M3 12h4M17 12h4"/></svg></button>
+    <button id="btn-apagar-fio" class="apagar-fio" type="button" hidden><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/></svg>Apagar fio</button>
+    <div id="aviso" class="aviso" role="status" aria-live="polite"></div>
+  </div>
+
+  <footer class="rodape">
+    <div id="rodape-fase" class="rodape-fase">
+      <div class="testes-cab"><span class="mono">TESTES</span><span id="testes-conta" class="mono"></span></div>
+      <div id="testes" class="testes"></div>
+      <button id="btn-testar" class="primario" type="button">Testar</button>
+    </div>
+    <div id="rodape-bancada" class="rodape-bancada" hidden>
+      <div id="ferramentas" class="ferramentas" hidden></div>
+      <div id="bandeja" class="bandeja"></div>
+    </div>
+  </footer>
+</section>
+
+<div id="modal" class="modal" hidden role="dialog" aria-modal="true">
+  <div id="modal-corpo" class="modal-corpo"></div>
+</div>
+
+<script type="module" src="src/app.js"></script>
+</body>
+</html>

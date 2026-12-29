@@ -1,0 +1,231 @@
+// Desenho das peças em SVG. Cada peça é estilizada mas reconhecível, com profundidade sutil.
+// As funções devolvem marcação em coordenadas locais (centro da peça em 0,0, sem rotação).
+import { meiaExtensao } from '../pecas/geometria.js';
+
+export const COR_LED = { vermelho: '#ff5148', verde: '#3fe07a', azul: '#4aa8ff', amarelo: '#ffd23f', branco: '#eef3ff' };
+
+// Código de cores real dos resistores (dois dígitos + multiplicador).
+const FAIXAS = ['#1b1b1b', '#7a4a21', '#d4372c', '#f08a24', '#f5d21f', '#2f9e44', '#2c6fd4', '#8a4fd3', '#8d949e', '#f4f4f4'];
+
+export function faixasDoResistor(r) {
+  let exp = 0;
+  let v = r;
+  while (v >= 100) { v /= 10; exp++; }
+  while (v < 10 && exp > -1) { v *= 10; exp--; }
+  const d = Math.round(v);
+  return [FAIXAS[Math.floor(d / 10)], FAIXAS[d % 10], FAIXAS[Math.max(0, exp)]];
+}
+
+export function textoResistor(r) {
+  if (r >= 1e6) return (r / 1e6).toString().replace('.', ',') + ' MΩ';
+  if (r >= 1000) return (r / 1000).toString().replace('.', ',') + ' kΩ';
+  return r + ' Ω';
+}
+
+export const DEFS = `
+  <linearGradient id="g-fonte" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#414853"/><stop offset="1" stop-color="#22262d"/></linearGradient>
+  <linearGradient id="g-metal" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f3f5f7"/><stop offset="1" stop-color="#a3abb5"/></linearGradient>
+  <linearGradient id="g-ceramica" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fbf6e9"/><stop offset="1" stop-color="#e2d8bf"/></linearGradient>
+  <radialGradient id="g-halo-quente"><stop offset="0" stop-color="#fff1b8" stop-opacity=".95"/><stop offset=".35" stop-color="#ffc94a" stop-opacity=".5"/><stop offset="1" stop-color="#ffb52e" stop-opacity="0"/></radialGradient>
+  ${Object.entries(COR_LED).map(([nome, cor]) => `<radialGradient id="g-halo-${nome}"><stop offset="0" stop-color="#fff" stop-opacity=".9"/><stop offset=".3" stop-color="${cor}" stop-opacity=".6"/><stop offset="1" stop-color="${cor}" stop-opacity="0"/></radialGradient>`).join('')}
+  <pattern id="grade-fina" width="20" height="20" patternUnits="userSpaceOnUse"><path d="M20 0H0V20" fill="none" stroke="#fff" stroke-opacity=".055" stroke-width="1"/></pattern>
+  <pattern id="grade" width="100" height="100" patternUnits="userSpaceOnUse"><rect width="100" height="100" fill="url(#grade-fina)"/><path d="M100 0H0V100" fill="none" stroke="#fff" stroke-opacity=".12" stroke-width="1.2"/></pattern>
+`;
+
+const SOMBRA = 'fill="#06201c" opacity=".38"';
+const PERNA = 'stroke="#c9ced5" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"';
+
+const CORPOS = {
+  fonte: () => `
+    <rect x="-34" y="-64" width="16" height="22" rx="4" fill="url(#g-metal)" stroke="#6f7680"/>
+    <rect x="18" y="-64" width="16" height="22" rx="4" fill="url(#g-metal)" stroke="#6f7680"/>
+    <rect x="-52" y="-46" width="104" height="112" rx="18" ${SOMBRA} transform="translate(4 6)"/>
+    <rect x="-52" y="-46" width="104" height="112" rx="18" fill="url(#g-fonte)" stroke="#12161b" stroke-width="2"/>
+    <path d="M-52 -20h104" stroke="#ffcf3f" stroke-width="3"/>
+    <path class="raio" d="M6 -8l-20 27h13l-6 23 22-31h-13z" fill="#ffcf3f"/>
+    <text x="0" y="58" text-anchor="middle" class="t-fonte">5 V</text>
+    <circle class="status" cx="38" cy="-33" r="4.5" fill="#3fe07a"/>
+    <g class="selo-curto"><rect x="-38" y="-6" width="76" height="26" rx="8" fill="#ff3b30"/><text x="0" y="12" text-anchor="middle" class="t-curto">CURTO</text></g>`,
+
+  lampada: () => `
+    <circle class="halo" cx="0" cy="-10" r="72" fill="url(#g-halo-quente)" opacity="0"/>
+    <path d="M-20 50V40Q-20 31-9 29M20 50V40Q20 31 9 29" ${PERNA}/>
+    <rect x="-14" y="14" width="28" height="19" rx="4" fill="url(#g-metal)" stroke="#7d848e"/>
+    <path d="M-14 21h28M-14 27h28" stroke="#7d848e" stroke-width="1.2"/>
+    <circle cx="0" cy="-10" r="30" fill="#dff3ee" fill-opacity=".14" stroke="#e8f5f1" stroke-opacity=".65" stroke-width="2"/>
+    <circle class="luz" cx="0" cy="-10" r="29" fill="#ffd65c" opacity="0"/>
+    <path class="filamento" d="M-8 14V-2q0-10 4-4q4 8 8 0q4-6 4 4V14" fill="none" stroke="#b98a3a" stroke-width="2" stroke-linecap="round"/>
+    <path d="M-19 -22q5-11 16-13" stroke="#fff" stroke-opacity=".5" stroke-width="3" fill="none" stroke-linecap="round"/>`,
+
+  led: (p) => {
+    const nome = p.props?.cor ?? 'vermelho';
+    const cor = COR_LED[nome];
+    return `
+    <circle class="halo" cx="0" cy="-8" r="62" fill="url(#g-halo-${nome})" opacity="0"/>
+    <path d="M-8 16V30Q-8 40-20 42V48M8 16V30Q8 40 20 42V48" ${PERNA}/>
+    <path d="M-21 12H17V19H-21Z" fill="${cor}" fill-opacity=".85"/>
+    <path class="domo" d="M-17 14V-10A17 17 0 0 1 17-10V14Z" fill="${cor}" fill-opacity=".5" stroke="${cor}" stroke-width="2"/>
+    <path d="M-7 13V0h5M7 13V-5h-9v7" stroke="#0b1f1c" stroke-opacity=".55" stroke-width="2" fill="none"/>
+    <path class="luz" d="M-17 14V-10A17 17 0 0 1 17-10V14Z" fill="#fff" opacity="0"/>
+    <path d="M-10 -13q2-8 9-10" stroke="#fff" stroke-opacity=".6" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+    <path class="rachadura" d="M-7 -12l6 7-5 5 7 7" stroke="#0b0b0b" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`;
+  },
+
+  resistor: (p) => {
+    const [f1, f2, f3] = faixasDoResistor(p.props?.r ?? 220);
+    return `
+    <path d="M-50 0H-28M28 0H50" ${PERNA}/>
+    <rect x="-30" y="-11" width="60" height="22" rx="10" ${SOMBRA} transform="translate(2 4)"/>
+    <rect x="-30" y="-11" width="60" height="22" rx="10" fill="#e9d09d" stroke="#b79a5e" stroke-width="1.5"/>
+    <rect x="-19" y="-10.2" width="6" height="20.4" fill="${f1}"/>
+    <rect x="-8" y="-10.2" width="6" height="20.4" fill="${f2}"/>
+    <rect x="3" y="-10.2" width="6" height="20.4" fill="${f3}"/>
+    <rect x="16" y="-10.2" width="5" height="20.4" fill="#c9a227"/>
+    <rect class="calor" x="-30" y="-11" width="60" height="22" rx="10" fill="#ff3b1f" opacity="0"/>`;
+  },
+
+  chave: () => `
+    <path d="M-50 0H-26M26 0H50" ${PERNA}/>
+    <rect x="-38" y="-17" width="76" height="34" rx="12" ${SOMBRA} transform="translate(3 5)"/>
+    <rect x="-38" y="-17" width="76" height="34" rx="12" fill="url(#g-ceramica)" stroke="#bfb295" stroke-width="1.5"/>
+    <circle cx="-24" cy="0" r="6" fill="#e8b04a" stroke="#8a6417"/>
+    <circle cx="24" cy="0" r="6" fill="#e8b04a" stroke="#8a6417"/>
+    <g class="alavanca">
+      <rect x="-29" y="-4.5" width="58" height="9" rx="4.5" fill="url(#g-metal)" stroke="#6f7680"/>
+      <circle cx="27" cy="0" r="8.5" fill="#ff6b4a" stroke="#b63c22" stroke-width="1.5"/>
+    </g>`,
+
+  botao: () => `
+    <path d="M-44 0H-26M26 0H44" ${PERNA}/>
+    <rect x="-27" y="-27" width="54" height="54" rx="12" ${SOMBRA} transform="translate(3 5)"/>
+    <rect x="-27" y="-27" width="54" height="54" rx="12" fill="#2b3038" stroke="#12161b" stroke-width="2"/>
+    <circle cx="0" cy="3" r="19" fill="#000" opacity=".3"/>
+    <g class="tampa">
+      <circle r="18" fill="#ff6b4a" stroke="#b63c22" stroke-width="2"/>
+      <path d="M-10 -7q4-7 12-7" stroke="#fff" stroke-opacity=".5" stroke-width="3" fill="none" stroke-linecap="round"/>
+    </g>`,
+
+  motor: () => `
+    <path d="M-20 52V44Q-20 36-10 34M20 52V44Q20 36 10 34" ${PERNA}/>
+    <circle r="36" ${SOMBRA} transform="translate(3 5)"/>
+    <circle r="36" fill="#3b4551" stroke="#151a20" stroke-width="2"/>
+    <circle r="30" fill="#222932"/>
+    <g class="helice">
+      ${[0, 120, 240].map((a) => `<path d="M0 0C6-11 21-15 27-6C21 3 8 5 0 0Z" fill="#8fe0cb" transform="rotate(${a})"/>`).join('')}
+    </g>
+    <circle r="6" fill="#e8ecef" stroke="#6f7680"/>`,
+
+  buzzer: () => `
+    <path d="M-10 26V34Q-10 42-20 43V48M10 26V34Q10 42 20 43V48" ${PERNA}/>
+    <circle r="30" ${SOMBRA} transform="translate(3 5)"/>
+    <circle r="30" fill="#1b1e23" stroke="#000" stroke-width="2"/>
+    <circle r="22" fill="none" stroke="#3a414b" stroke-width="2"/>
+    <circle r="6" fill="#000"/>
+    <text x="-17" y="-12" text-anchor="middle" class="t-marca">+</text>
+    <g class="ondas"><path d="M36 -13q9 13 0 26M44 -21q15 21 0 42M-36 -13q-9 13 0 26M-44 -21q-15 21 0 42" stroke="#ffcf3f" stroke-width="3" fill="none" stroke-linecap="round"/></g>`,
+
+  comutadora: () => `
+    <path d="M0 40V16M-34 -36V-22L-26 -12M34 -36V-22L26 -12" ${PERNA}/>
+    <rect x="-44" y="-25" width="88" height="52" rx="14" ${SOMBRA} transform="translate(3 5)"/>
+    <rect x="-44" y="-25" width="88" height="52" rx="14" fill="url(#g-ceramica)" stroke="#bfb295" stroke-width="1.5"/>
+    <circle cx="0" cy="16" r="6" fill="#e8b04a" stroke="#8a6417"/>
+    <circle cx="-26" cy="-12" r="6" fill="#e8b04a" stroke="#8a6417"/>
+    <circle cx="26" cy="-12" r="6" fill="#e8b04a" stroke="#8a6417"/>
+    <g class="alavanca">
+      <rect x="-4.5" y="-25" width="9" height="46" rx="4.5" fill="url(#g-metal)" stroke="#6f7680"/>
+      <circle cx="0" cy="-23" r="8.5" fill="#ff6b4a" stroke="#b63c22" stroke-width="1.5"/>
+    </g>`,
+
+  trilha: (p) => {
+    const [w] = meiaExtensao({ ...p, rot: 0 });
+    const gnd = (p.props?.cor ?? 'gnd') === 'gnd';
+    return `
+    <rect x="${-w}" y="-11" width="${2 * w}" height="22" rx="11" ${SOMBRA} transform="translate(2 4)"/>
+    <rect x="${-w}" y="-11" width="${2 * w}" height="22" rx="11" fill="${gnd ? '#2b79b3' : '#c9442f'}" stroke="${gnd ? '#134a73' : '#7d2414'}" stroke-width="1.5"/>
+    <path d="M${-w + 12} 0H${w - 12}" stroke="#fff" stroke-opacity=".35" stroke-width="2" stroke-dasharray="2 8" stroke-linecap="round"/>`;
+  },
+};
+
+export function corpoDaPeca(peca) {
+  return CORPOS[peca.tipo](peca);
+}
+
+// Onde fica o rótulo (nome ou valor) de uma peça, em coordenadas relativas ao centro, sem rotação.
+export function rotuloDaPeca(peca) {
+  const [w, h] = meiaExtensao(peca);
+  let texto = peca.rotulo ?? '';
+  if (peca.tipo === 'resistor') texto = textoResistor(peca.props?.r ?? 220);
+  if (peca.tipo === 'trilha') texto = (peca.props?.cor ?? 'gnd') === 'gnd' ? 'GND' : '+';
+  if (!texto) return null;
+  const emLinha = ['resistor', 'chave', 'botao'].includes(peca.tipo);
+  if (peca.tipo === 'trilha') return { texto, x: w + 8, y: 4, ancora: 'start', mono: true };
+  if (emLinha) {
+    return (peca.rot ?? 0) % 180 === 0
+      ? { texto, x: 0, y: h + 16, ancora: 'middle', mono: peca.tipo === 'resistor' }
+      : { texto, x: w + 10, y: 4, ancora: 'start', mono: peca.tipo === 'resistor' };
+  }
+  const topo = { lampada: 48, led: 36, motor: 44, buzzer: 38, comutadora: 46 }[peca.tipo] ?? h;
+  return { texto, x: 0, y: -topo - 8, ancora: 'middle' };
+}
+
+// Atualiza a aparência de uma peça já desenhada, conforme o estado e o resultado da simulação.
+export function atualizarPeca(el, peca, obs) {
+  const q = (s) => el.querySelector(s);
+  switch (peca.tipo) {
+    case 'fonte':
+      el.classList.toggle('desarmada', !!obs?.desarmada);
+      break;
+    case 'lampada': {
+      const b = Math.min(1, obs?.brilho ?? 0);
+      const v = b < 0.03 ? 0 : 0.25 + 0.75 * Math.sqrt(b);
+      q('.halo').setAttribute('opacity', (v * 0.95).toFixed(2));
+      q('.luz').setAttribute('opacity', (v * 0.92).toFixed(2));
+      q('.filamento').setAttribute('stroke', v > 0 ? '#fff6cf' : '#b98a3a');
+      break;
+    }
+    case 'led': {
+      const queimado = !!peca.estado?.queimado;
+      const b = queimado ? 0 : obs?.nivel === 'on' ? 0.55 + 0.45 * (obs.brilho ?? 1) : obs?.nivel === 'fraco' ? 0.16 : 0;
+      q('.halo').setAttribute('opacity', b.toFixed(2));
+      q('.luz').setAttribute('opacity', (b * 0.7).toFixed(2));
+      el.classList.toggle('queimado', queimado);
+      el.classList.toggle('sobrecarga', !queimado && obs?.falha === 'queima');
+      break;
+    }
+    case 'resistor':
+      q('.calor').setAttribute('opacity', obs?.falha === 'quente' ? '.7' : '0');
+      break;
+    case 'chave':
+      girarAlavanca(q('.alavanca'), peca.estado?.fechada ? 0 : -30, -24, 0);
+      break;
+    case 'botao':
+      q('.tampa').setAttribute('transform', peca.estado?.fechada ? 'translate(0 2) scale(.88)' : '');
+      break;
+    case 'comutadora':
+      girarAlavanca(q('.alavanca'), peca.estado?.pos === 'b' ? 43 : -43, 0, 16);
+      break;
+    case 'motor':
+      el.dataset.giro = obs?.nivel === 'on' ? String(obs.giro) : '0';
+      break;
+    case 'buzzer':
+      el.classList.toggle('tocando', obs?.nivel === 'on');
+      break;
+  }
+}
+
+// Gira a alavanca até o ângulo alvo com uma animação curta, usando o atributo transform do SVG.
+function girarAlavanca(el, alvo, cx, cy) {
+  const de = el.dataset.ang === undefined ? alvo : Number(el.dataset.ang);
+  el.dataset.alvo = alvo;
+  const aplicar = (a) => { el.dataset.ang = a; el.setAttribute('transform', `rotate(${a.toFixed(1)} ${cx} ${cy})`); };
+  if (de === alvo || typeof requestAnimationFrame === 'undefined'
+    || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) { aplicar(alvo); return; }
+  const t0 = performance.now();
+  const passo = (t) => {
+    if (Number(el.dataset.alvo) !== alvo || !el.isConnected) return;
+    const u = Math.min(1, (t - t0) / 110);
+    aplicar(de + (alvo - de) * (1 - (1 - u) * (1 - u)));
+    if (u < 1) requestAnimationFrame(passo);
+  };
+  requestAnimationFrame(passo);
+}

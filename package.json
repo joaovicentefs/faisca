@@ -1,0 +1,11 @@
+{
+  "name": "faisca",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Faísca: jogo que ensina eletrônica ligando fios, do liga/desliga ao ESP32.",
+  "scripts": {
+    "start": "npx --yes serve -l 5173 .",
+    "test": "node tools/verificar-fases.mjs"
+  }
+}
