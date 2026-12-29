@@ -24,6 +24,19 @@ export const GEOMETRIA = {
   botao01:    { meia: [28, 30], pinos: { y: { x: 0, y: 30, dir: BAIXO } } },
   flipflop:   { meia: [40, 44], pinos: {
     d: { x: -20, y: -44, dir: CIMA }, ck: { x: 20, y: -44, dir: CIMA }, q: { x: -20, y: 44, dir: BAIXO }, nq: { x: 20, y: 44, dir: BAIXO } } },
+  servo:      { meia: [44, 40], pinos: { s: { x: -36, y: 40, dir: BAIXO, rotulo: 'S' }, v: { x: 0, y: 40, dir: BAIXO, rotulo: '+' }, g: { x: 36, y: 40, dir: BAIXO, rotulo: '−' } } },
+  ir:         { meia: [44, 40], pinos: { out: { x: -36, y: 40, dir: BAIXO, rotulo: 'S' }, g: { x: 0, y: 40, dir: BAIXO, rotulo: '−' }, v: { x: 36, y: 40, dir: BAIXO, rotulo: '+' } } },
+  mp3:        { meia: [44, 40], pinos: { v: { x: -36, y: 40, dir: BAIXO, rotulo: '+' }, rx: { x: 0, y: 40, dir: BAIXO, rotulo: 'RX' }, g: { x: 36, y: 40, dir: BAIXO, rotulo: '−' } } },
+  ponteh:     { meia: [50, 50], pinos: {
+    in1: { x: -20, y: -50, dir: CIMA, rotulo: 'IN1' }, in2: { x: 20, y: -50, dir: CIMA, rotulo: 'IN2' },
+    out1: { x: -20, y: 50, dir: BAIXO }, out2: { x: 20, y: 50, dir: BAIXO },
+    vm: { x: -50, y: -20, dir: ESQ, rotulo: '+' }, gnd: { x: -50, y: 20, dir: ESQ, rotulo: '−' } } },
+  oled:       { meia: [64, 44], pinos: {
+    g: { x: -54, y: -44, dir: CIMA, rotulo: '−' }, v: { x: -18, y: -44, dir: CIMA, rotulo: '+' },
+    scl: { x: 18, y: -44, dir: CIMA, rotulo: 'SCL' }, sda: { x: 54, y: -44, dir: CIMA, rotulo: 'SDA' } } },
+  matriz:     { meia: [60, 96], pinos: {
+    v: { x: -60, y: -80, dir: ESQ, rotulo: '+' }, g: { x: -60, y: -40, dir: ESQ, rotulo: '−' }, din: { x: -60, y: 0, dir: ESQ, rotulo: 'DIN' },
+    cs: { x: -60, y: 40, dir: ESQ, rotulo: 'CS' }, clk: { x: -60, y: 80, dir: ESQ, rotulo: 'CLK' } } },
   pot:        { meia: [40, 40], pinos: { a: { x: -36, y: 40, dir: BAIXO, rotulo: '+' }, w: { x: 0, y: 40, dir: BAIXO }, b: { x: 36, y: 40, dir: BAIXO, rotulo: '−' } } },
   chave01:    { meia: [28, 30], pinos: { y: { x: 0, y: 30, dir: BAIXO } } },
   ledlog:     { meia: [22, 34], pinos: { a: { x: 0, y: -34, dir: CIMA } } },

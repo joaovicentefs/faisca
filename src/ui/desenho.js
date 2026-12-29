@@ -1,7 +1,7 @@
 // Desenho das peças em SVG. Cada peça é estilizada mas reconhecível, com profundidade sutil.
 // As funções devolvem marcação em coordenadas locais (centro da peça em 0,0, sem rotação).
 import { meiaExtensao } from '../pecas/geometria.js';
-import { siglaPino, ehGpio } from '../motor/esp32.js';
+import { siglaPino, ehGpio, DESENHOS } from '../motor/esp32.js';
 
 export const COR_LED = { vermelho: '#ff5148', verde: '#3fe07a', azul: '#4aa8ff', amarelo: '#ffd23f', branco: '#eef3ff' };
 
@@ -83,6 +83,62 @@ const CORPOS = {
     <text x="22" y="24" text-anchor="middle" class="t-ff">Q</text><path d="M17 12H27" stroke="${TINTA}" stroke-width="1.8" stroke-linecap="round"/>
     <rect x="-10" y="-12" width="20" height="22" rx="4" fill="${TINTA}"/>
     <text class="t-bit" x="0" y="5" text-anchor="middle">0</text>`,
+
+  servo: () => `
+    <path d="M-36 40V26M0 40V26M36 40V26" ${PERNA}/>
+    <rect x="-54" y="0" width="108" height="12" rx="3" fill="#2453ad" stroke="#143a80" stroke-width="1.5"/>
+    <rect x="-44" y="-12" width="88" height="40" rx="6" ${SOMBRA} transform="translate(3 5)"/>
+    <rect x="-44" y="-12" width="88" height="40" rx="6" fill="#2c62c8" stroke="#143a80" stroke-width="2"/>
+    <text x="-16" y="13" text-anchor="middle" class="t-chip" style="fill:#dfe8f2">SERVO</text>
+    <circle cx="18" cy="-12" r="13" fill="#e9edf2" stroke="#7d848e" stroke-width="1.5"/>
+    <g class="braco-servo" transform="rotate(-90 18 -12)"><rect x="13" y="-46" width="10" height="40" rx="5" fill="#fafafa" stroke="#7d848e" stroke-width="1.5"/>
+      <circle cx="18" cy="-39" r="1.8" fill="#7d848e"/><circle cx="18" cy="-30" r="1.8" fill="#7d848e"/></g>
+    <circle cx="18" cy="-12" r="3.5" fill="#7d848e"/>`,
+
+  ponteh: () => `
+    <path d="M-20 -50V-38M20 -50V-38M-20 50V38M20 50V38M-50 -20H-38M-50 20H-38" ${PERNA}/>
+    <rect x="-40" y="-40" width="80" height="80" rx="8" ${SOMBRA} transform="translate(3 5)"/>
+    <rect x="-40" y="-40" width="80" height="80" rx="8" fill="#b3261e" stroke="#5c0f0a" stroke-width="2"/>
+    <rect x="-20" y="-16" width="40" height="34" rx="3" fill="#16181c" stroke="#000" stroke-width="1.5"/>
+    <text x="0" y="-1" text-anchor="middle" class="t-chip">PONTE</text><text x="0" y="11" text-anchor="middle" class="t-chip">H</text>
+    <circle class="l1" cx="-20" cy="29" r="4" fill="#5c0f0a"/><circle class="l2" cx="20" cy="29" r="4" fill="#5c0f0a"/>`,
+
+  ir: () => `
+    <path d="M-36 40V26M0 40V26M36 40V26" ${PERNA}/>
+    <rect x="-44" y="6" width="88" height="22" rx="5" ${SOMBRA} transform="translate(3 5)"/>
+    <rect x="-44" y="6" width="88" height="22" rx="5" fill="#1f2a33" stroke="#0b0d10" stroke-width="2"/>
+    <path d="M-15 8V-12A15 15 0 0 1 15 -12V8Z" fill="#16181c" stroke="#000" stroke-width="2"/>
+    <circle cx="0" cy="-9" r="6.5" fill="#3b2240"/>
+    <g class="controle" transform="translate(-34 -30)"><rect x="-9" y="-13" width="18" height="26" rx="4" fill="#2b3038" stroke="#12161b" stroke-width="1.5"/>
+      <circle class="tecla" cx="0" cy="-5" r="4" fill="#e23b3b"/><path d="M-4 4h8M-4 8h8" stroke="#6f7680" stroke-width="1.5"/></g>
+    <path class="ondas" d="M-20 -34q9 2 13 10M-22 -26q6 2 9 7" fill="none" stroke="#ff5148" stroke-width="2.4" stroke-linecap="round" opacity="0"/>`,
+
+  oled: () => `
+    <path d="M-54 -44V-32M-18 -44V-32M18 -44V-32M54 -44V-32" ${PERNA}/>
+    <rect x="-64" y="-34" width="128" height="76" rx="6" ${SOMBRA} transform="translate(3 5)"/>
+    <rect x="-64" y="-34" width="128" height="76" rx="6" fill="#1d4fa3" stroke="#0e2a5c" stroke-width="2"/>
+    <rect x="-55" y="-20" width="110" height="54" rx="3" fill="#05080c" stroke="#000" stroke-width="1.5"/>
+    <text class="t-oled" x="-46" y="16"></text>`,
+
+  matriz: () => `
+    <path d="${[-80, -40, 0, 40, 80].map((y) => `M-60 ${y}H-46`).join('')}" ${PERNA}/>
+    <rect x="-48" y="-92" width="104" height="184" rx="6" ${SOMBRA} transform="translate(3 5)"/>
+    <rect x="-48" y="-92" width="104" height="184" rx="6" fill="#1f5b3a" stroke="#0c2b1a" stroke-width="2"/>
+    <rect x="-14" y="-84" width="60" height="26" rx="3" fill="#16181c" stroke="#000" stroke-width="1.5"/>
+    <text x="16" y="-67" text-anchor="middle" class="t-chip">MAX7219</text>
+    <rect x="-42" y="-50" width="92" height="92" rx="4" fill="#0a0d0f" stroke="#000" stroke-width="1.5"/>
+    ${Array.from({ length: 64 }, (_, i) => `<circle class="pt" cx="${(-34.5 + (i % 8) * 11).toFixed(1)}" cy="${(-42.5 + Math.floor(i / 8) * 11).toFixed(1)}" r="3.8" fill="#3a1512"/>`).join('')}`,
+
+  mp3: () => `
+    <path d="M-36 40V26M0 40V26M36 40V26" ${PERNA}/>
+    <rect x="-44" y="-2" width="88" height="30" rx="5" ${SOMBRA} transform="translate(3 5)"/>
+    <rect x="-44" y="-2" width="88" height="30" rx="5" fill="#1f2a33" stroke="#0b0d10" stroke-width="2"/>
+    <text x="0" y="19" text-anchor="middle" class="t-chip">MP3</text>
+    <circle cy="-16" r="24" ${SOMBRA} transform="translate(3 5)"/>
+    <circle cy="-16" r="24" fill="#2b3038" stroke="#12161b" stroke-width="2"/>
+    <circle class="cone" cy="-16" r="15" fill="#16181c" stroke="#5b626c" stroke-width="2"/>
+    <circle cy="-16" r="5" fill="#5b626c"/>
+    <path class="nota" d="M32 -36v-16l10 -3v14M32 -36a4 4 0 1 1 -1 -3M42 -41a4 4 0 1 1 -1 -3" fill="none" stroke="#ffcf3f" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" opacity="0"/>`,
 
   pot: () => `
     <path d="M-36 40V26M0 40V26M36 40V26" ${PERNA}/>
@@ -343,6 +399,8 @@ export function rotuloDaPeca(peca) {
   if (!texto && peca.tipo === 'botao' && peca.props?.nf) texto = 'NF';
   if (!texto) return null;
   if (peca.tipo === 'ledlog') return { texto, x: 0, y: 46, ancora: 'middle' };
+  if (peca.tipo === 'oled') return { texto, x: 0, y: 62, ancora: 'middle' };   // os pinos ficam em cima
+  if ((peca.rot ?? 0) === 180 && ['lampada', 'motor', 'led', 'buzzer'].includes(peca.tipo)) return { texto, x: 0, y: h + 18, ancora: 'middle' };
   if (peca.tipo === 'ldr' && texto) return (peca.rot ?? 0) % 180 === 0 ? { texto, x: 0, y: 40, ancora: 'middle' } : { texto, x: 30, y: -16, ancora: 'start' };
   const emLinha = ['resistor', 'chave', 'botao'].includes(peca.tipo);
   if (peca.tipo === 'trilha') return { texto, x: 0, y: (peca.props?.terra ? 26 : -17), ancora: 'middle', mono: true };
@@ -361,6 +419,33 @@ export function atualizarPeca(el, peca, obs) {
   switch (peca.tipo) {
     case 'fonte':
       el.classList.toggle('desarmada', !!obs?.desarmada);
+      break;
+    case 'servo':
+      if (obs?.angulo !== null && obs?.angulo !== undefined) q('.braco-servo').setAttribute('transform', `rotate(${(obs.angulo - 90).toFixed(0)} 18 -12)`);
+      break;
+    case 'ponteh':
+      q('.l1').setAttribute('fill', peca.estado?.a1 ? '#ffcf3f' : '#5c0f0a');
+      q('.l2').setAttribute('fill', peca.estado?.a2 ? '#ffcf3f' : '#5c0f0a');
+      break;
+    case 'ir':
+      q('.ondas').setAttribute('opacity', peca.estado?.fechada ? '1' : '0');
+      q('.tecla').setAttribute('fill', peca.estado?.fechada ? '#ffcf3f' : '#e23b3b');
+      break;
+    case 'oled':
+      q('.t-oled').textContent = obs?.nivel === 'texto' ? (obs.conteudo ?? '').split(':')[1] : obs?.nivel === 'numero' ? String(obs.valor) : '';
+      break;
+    case 'matriz': {
+      const des = DESENHOS[obs?.nivel]?.linhas;
+      const chave = des ? obs.nivel : '';
+      if (el.dataset.des !== chave) {
+        el.dataset.des = chave;
+        el.querySelectorAll('.pt').forEach((pt, i) => pt.setAttribute('fill', des && (des[Math.floor(i / 8)] >> (7 - (i % 8))) & 1 ? '#ff5148' : '#3a1512'));
+      }
+      break;
+    }
+    case 'mp3':
+      el.classList.toggle('tocando', obs?.nivel === 't1' || obs?.nivel === 't2');
+      q('.nota').setAttribute('opacity', obs?.nivel === 't1' || obs?.nivel === 't2' ? '1' : '0');
       break;
     case 'pot':
       q('.botao-pot').setAttribute('transform', `rotate(${[-130, 0, 130][peca.estado?.pos ?? 0]} 0 -8)`);

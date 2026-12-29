@@ -12,6 +12,7 @@
   "src/fases/cap03.js",
   "src/fases/cap04.js",
   "src/fases/cap05.js",
+  "src/fases/cap07.js",
   "src/motor/esp32.js",
   "src/fases/cap06.js",
   "src/motor/solver.js",

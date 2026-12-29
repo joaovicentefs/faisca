@@ -36,6 +36,10 @@ const PALAVRA = {
   rele: { on: 'armado', off: 'solto', oscila: 'vibrando' },
   buzzer: { on: 'tocando', fraco: 'baixo', off: 'mudo' },
   ledlog: { on: 'acesa', off: 'apagada' },
+  servo: { a0: 'em 0°', a90: 'em 90°', a180: 'em 180°', meio: 'entre duas posições', off: 'sem comando' },
+  oled: { texto: 'mostrando o texto', numero: 'mostrando o número', off: 'apagada' },
+  matriz: { feliz: 'com a carinha feliz', triste: 'com a carinha triste', coracao: 'com o coração', off: 'apagada' },
+  mp3: { t1: 'tocando a faixa 1', t2: 'tocando a faixa 2', off: 'em silêncio' },
 };
 // palavras que valem para qualquer saída nas fases com relógio
 const PALAVRA_TEMPO = { pisca: 'piscando', vivo: 'ainda com luz' };
@@ -46,6 +50,7 @@ const ENTRADA = {
   chave01: (v) => (v ? 'em 1' : 'em 0'),
   pot: (v) => ['no mínimo', 'no meio', 'no máximo'][v] ?? 'no mínimo',
   botao01: (v) => (v ? 'apertado' : 'solto'),
+  ir: (v) => (v ? 'apertado' : 'solto'),
   ldr: (v) => (v ? 'tampado' : 'no claro'),
   comutadora: (v) => (v === 'b' ? 'em B' : 'em A'),
 };
@@ -123,6 +128,7 @@ function desenharInicio() {
     ? `${Object.keys(LIBERA_PECA).filter(pecaLiberada).length} de ${Object.keys(LIBERA_PECA).length} peças liberadas para montar o que quiser`
     : 'Libera ao concluir a fase 2';
   $('#cartoes-sub').textContent = `${cartoes.filter((k) => prog.cartoes.includes(k.id)).length} de ${cartoes.length} · bancada real, lógica e história`;
+  document.querySelector('.em-obra').hidden = ROTEIRO.length === 0;
   $('#roteiro').innerHTML = ROTEIRO.map((r) => `<li><span class="mono">CAP. ${r.n}</span>${esc(r.titulo)}</li>`).join('');
   $('#chk-teste').checked = !!prog.teste;
   atualizarBotaoSom();
@@ -462,7 +468,14 @@ function opcoesDoPrograma(esp) {
     if (o.bordas) conds.push(`${p}:borda`, ...(o.pull ? [`${p}:borda:pull`] : []));
   }
   for (const p of o.analogicas) for (const n of [1000, 2000, 3000]) conds.push(`${p}:>:${n}`, `${p}:<:${n}`);
-  return { ...o, conds };
+  // módulos de barramento têm as suas próprias ações
+  const deBarra = {
+    i2c: o.tela ?? ['texto:OLA', ...o.analogicas.map((p) => 'mostra:' + p), 'apaga'],
+    spi: o.desenhos ?? ['desenho:feliz', 'desenho:triste', 'desenho:coracao', 'apaga'],
+    serial: o.faixas ?? ['toca:1', 'toca:2', 'para'],
+  };
+  if (modo !== 'fase') o.saidas = [...o.saidas, 'i2c', 'spi', 'serial'];
+  return { ...o, conds, acoesDe: (pino) => deBarra[pino] ?? o.acoes };
 }
 
 function abrirPrograma(id) {
@@ -481,14 +494,14 @@ function abrirPrograma(id) {
       return `<div class="regra">
         <div class="linha"><span class="rot">${sempre ? '' : borda ? '' : 'SE'}</span>${sel(i, 'se', o.conds, r.se ?? 'sempre', (v) => textoCond(v))}</div>
         <div class="linha dupla"><span class="rot">${sempre || borda ? 'FAZ' : 'ENTÃO'}</span>${sel(i, 'pino', o.saidas, r.pino, nomePino)}${
-          borda ? '<select disabled><option>troca de estado</option></select>' : sel(i, 'entao', o.acoes, r.entao, textoAcao)}</div>
-        ${sempre || borda ? '' : `<div class="linha"><span class="rot">SENÃO</span>${sel(i, 'senao', o.acoes, r.senao ?? 'desliga', textoAcao)}</div>`}
+          borda ? '<select disabled><option>troca de estado</option></select>' : sel(i, 'entao', o.acoesDe(r.pino), r.entao, textoAcao)}</div>
+        ${sempre || borda ? '' : `<div class="linha"><span class="rot">SENÃO</span>${sel(i, 'senao', o.acoesDe(r.pino), r.senao ?? o.acoesDe(r.pino).at(-1), textoAcao)}</div>`}
         <button class="tirar" data-acao="tirar-${i}">Apagar regra</button>
       </div>`;
     }).join('');
     const acoes = { pronto: fecharModal };
     regras.forEach((_, i) => { acoes['tirar-' + i] = () => { regras.splice(i, 1); gravar(); desenhar(); }; });
-    acoes.nova = () => { regras.push({ se: 'sempre', pino: o.saidas[0], entao: 'liga' }); gravar(); desenhar(); };
+    acoes.nova = () => { regras.push({ se: 'sempre', pino: o.saidas[0], entao: o.acoesDe(o.saidas[0])[0] }); gravar(); desenhar(); };
     abrirModal(`<div class="programa">
       <p class="sobre mono">PROGRAMA DO ESP32</p>
       <h2>O que a placa deve fazer</h2>
@@ -502,9 +515,14 @@ function abrirPrograma(id) {
       s.addEventListener('change', () => {
         const r = regras[Number(s.dataset.regra)];
         r[s.dataset.campo] = s.value;
+        const validas = o.acoesDe(r.pino);
+        const deBarra = ['i2c', 'spi', 'serial'].includes(r.pino);
+        // trocou o pino por um de outro tipo: as ações antigas não servem mais
+        if (s.dataset.campo === 'pino') { if (!validas.includes(r.entao)) r.entao = validas[0]; if (r.senao && !validas.includes(r.senao)) r.senao = validas.at(-1); }
+        if (String(r.se).includes(':borda') && deBarra) r.se = 'sempre';   // "a cada toque" só vale para pino comum
         if (String(r.se).includes(':borda')) { r.entao = 'troca'; delete r.senao; }
-        else if (r.entao === 'troca') r.entao = 'liga';
-        if (r.se === 'sempre') delete r.senao; else if (!String(r.se).includes(':borda')) r.senao ??= 'desliga';
+        else if (r.entao === 'troca') r.entao = validas[0];
+        if (r.se === 'sempre') delete r.senao; else if (!String(r.se).includes(':borda')) r.senao ??= validas.at(-1);
         gravar();
         desenhar();
       });

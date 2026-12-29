@@ -437,3 +437,8 @@ ol, ul { padding: 0; list-style: none; }
 .codigo figcaption { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 8px 0 12px; font: 700 11px var(--f-mono); color: var(--faisca); }
 .codigo figcaption button { min-height: 36px; padding: 4px 12px; border-radius: 10px; background: rgba(255, 255, 255, .12); color: #fff; font: 600 13px var(--f-texto); }
 .codigo pre { margin: 0; padding: 8px 12px 12px; font: 500 12px/1.45 var(--f-mono); overflow-x: auto; white-space: pre; text-align: left; -webkit-user-select: text; user-select: text; }
+
+/* capítulo 7: módulos */
+.t-oled { font: 700 22px var(--f-mono); fill: #7fe9ff; }
+.p-mp3.tocando .cone { animation: pulso-som .25s ease-in-out infinite alternate; transform-box: fill-box; transform-origin: center; }
+@keyframes pulso-som { to { transform: scale(1.12); } }

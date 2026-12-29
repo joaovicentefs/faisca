@@ -266,6 +266,12 @@ export function criarTabuleiro(svg, cb = {}) {
     if (quente && !st.quenteAvisado) cb.aoAviso?.('O resistor está torrando: é pequeno demais para ligar direto na fonte.', 'erro');
     st.quenteAvisado = quente;
 
+    // tocador de MP3: começa a música quando passa a tocar (ou troca de faixa)
+    for (const p of st.circ.pecas) {
+      if (p.tipo !== 'mp3') continue;
+      const n = res.pecas[p.id]?.nivel;
+      if (n !== st.niveis[p.id] && (n === 't1' || n === 't2') && motivo !== 'carga') som.musica(n === 't2' ? 2 : 1);
+    }
     let motorLigado = false, buzzerLigado = false, acendeu = false;
     for (const p of st.circ.pecas) {
       const n = res.pecas[p.id]?.nivel;
@@ -402,7 +408,7 @@ export function criarTabuleiro(svg, cb = {}) {
       p.estado.pos = ((p.estado.pos ?? 0) + 1) % 3;
       som.chave(p.estado.pos > 0);
       recalcular('entrada');
-    } else if (p.tipo === 'chave' || p.tipo === 'chave01' || p.tipo === 'ldr') {
+    } else if (p.tipo === 'chave' || p.tipo === 'chave01' || p.tipo === 'ldr' || p.tipo === 'ir') {
       p.estado.fechada = !p.estado.fechada;
       som.chave(p.estado.fechada);
       recalcular('entrada');
@@ -501,8 +507,10 @@ export function criarTabuleiro(svg, cb = {}) {
         else if (rot.ancora === 'start') x1 = Math.max(x1, p.x + rot.x + larg);
       }
     }
-    const k = Math.max(K_MIN, Math.min(1.5, r.width / (x1 - x0), r.height / (y1 - y0)));
-    st.vista = { k, x: r.width / 2 - k * (x0 + x1) / 2, y: r.height / 2 - k * (y0 + y1) / 2 };
+    // com ESP32 na mesa, o botão "Programa" ocupa o canto de cima: o circuito se encaixa abaixo dele
+    const topo = st.circ.pecas.some((p) => p.tipo === 'esp32') ? 58 : 0;
+    const k = Math.max(K_MIN, Math.min(1.5, r.width / (x1 - x0), (r.height - topo) / (y1 - y0)));
+    st.vista = { k, x: r.width / 2 - k * (x0 + x1) / 2, y: topo + (r.height - topo) / 2 - k * (y0 + y1) / 2 };
     aplicarVista();
   }
 

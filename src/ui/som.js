@@ -127,6 +127,11 @@ export const som = {
     tom({ f: 1568, t: 0.5, g: 0.1, atraso: 0.42 });
     vibrar([20, 40, 20, 40, 60]);
   },
+  // tocador de MP3 do capítulo 7: duas "faixas" curtas, feitas de notas
+  musica: (faixa) => {
+    const notas = faixa === 2 ? [392, 392, 440, 392, 523, 494] : [523, 587, 659, 523, 659, 784, 659, 784];
+    notas.forEach((f, i) => tom({ f, t: 0.2, tipo: 'triangle', g: 0.16, atraso: i * 0.19 }));
+  },
   estrela: (i) => tom({ f: [1175, 1397, 1760][i] ?? 1760, t: 0.25, tipo: 'triangle', g: 0.16 }),
   cartao: () => { tom({ f: 392, t: 0.18, tipo: 'triangle', g: 0.14 }); tom({ f: 587, t: 0.3, tipo: 'triangle', g: 0.14, atraso: 0.12 }); },
 };

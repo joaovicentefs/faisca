@@ -10,7 +10,7 @@ import { simular, assentar } from '../src/motor/sim.js';
 import { definirPrograma, avaliar, circuitoDaFase, aplicarPassos, proximoPasso, virarPeca } from '../src/motor/validar.js';
 import { todosOsPinos, meiaExtensao } from '../src/pecas/geometria.js';
 
-const NIVEIS = new Set(['on', 'fraco', 'off', 'horario', 'anti', 'oscila', 'pisca', 'vivo']);
+const NIVEIS = new Set(['on', 'fraco', 'off', 'horario', 'anti', 'oscila', 'pisca', 'vivo', 'a0', 'a90', 'a180', 'texto', 'numero', 'feliz', 'triste', 'coracao', 't1', 't2']);
 const erros = [];
 let checagens = 0;
 const ok = (cond, fase, msg) => { checagens++; if (!cond) erros.push(`[${fase}] ${msg}`); };
@@ -319,9 +319,37 @@ for (const cap of CAPITULOS) {
   for (const fase of FASES) {
     for (const regras of Object.values(fase.solucao?.programa ?? {})) {
       const codigo = gerarArduino(regras);
-      ok(regras.every((rg) => codigo.includes(`pinMode(${rg.pino.slice(1)}, OUTPUT);`)), fase.id, 'o C++ da solução não configura todas as saídas');
+      ok(regras.every((rg) => !/^g\d+$/.test(rg.pino) || codigo.includes(`pinMode(${rg.pino.slice(1)}, OUTPUT);`) || codigo.includes(`servo${rg.pino.slice(1)}.attach(`)), fase.id, 'o C++ da solução não configura todas as saídas');
+      ok(codigo.split('{').length === codigo.split('}').length && codigo.split('(').length === codigo.split(')').length, fase.id, 'o C++ da solução tem chaves ou parênteses desbalanceados');
     }
   }
+}
+
+// Capítulo 7: servo pelo pulso, ponte H nos dois sentidos, receptor ativo em 0 e módulos de dados no pino certo
+{
+  const F = 'motor';
+  const mk = (pecas, fios) => ({ pecas: pecas.map((p) => ({ props: {}, estado: {}, ...p })), fios: fios.map(([de, para], i) => ({ id: 'f' + i, de, para })) });
+  const esp = (regras, dir) => ({ id: 'e', tipo: 'esp32', props: { esq: ['3v3', 'g34', 'g4', 'gnd'], dir, regras } });
+  const servo = (acao, fios = [['e.g18', 's.s'], ['e.5v', 's.v'], ['e.gnd', 's.g']]) => assentar(mk([esp([{ se: 'sempre', pino: 'g18', entao: acao }], ['g18', '5v']), { id: 's', tipo: 'servo' }], fios)).pecas.s;
+  ok(servo('servo:0').nivel === 'a0' && servo('servo:90').nivel === 'a90' && servo('servo:180').nivel === 'a180', F, 'servo deveria ir para 0°, 90° e 180° conforme o pulso');
+  ok(servo('liga').nivel === 'off', F, 'servo com o sinal parado em 1 não tem ângulo definido');
+  ok(servo('servo:90', [['e.g18', 's.s'], ['e.3v3', 's.v'], ['e.gnd', 's.g']]).nivel === 'off', F, 'servo alimentado em 3,3 V não deveria funcionar');
+  const ponte = (r1, r2) => assentar(mk([esp([{ se: 'sempre', pino: 'g26', entao: r1 }, { se: 'sempre', pino: 'g27', entao: r2 }], ['g26', 'g27', '5v']), { id: 'h', tipo: 'ponteh' }, { id: 'm', tipo: 'motor' }],
+    [['e.g26', 'h.in1'], ['e.g27', 'h.in2'], ['e.5v', 'h.vm'], ['e.gnd', 'h.gnd'], ['h.out1', 'm.a'], ['h.out2', 'm.b']]));
+  ok(ponte('liga', 'desliga').pecas.m.sentido === 'horario' && ponte('desliga', 'liga').pecas.m.sentido === 'anti', F, 'ponte H deveria girar o motor para um lado e para o outro');
+  ok(ponte('liga', 'liga').pecas.m.nivel === 'off' && ponte('desliga', 'desliga').pecas.m.nivel === 'off', F, 'ponte H com as duas entradas iguais deveria parar o motor');
+  ok(ponte('pwm:50', 'desliga').pecas.m.nivel === 'fraco' && ponte('liga', 'desliga').falhas.length === 0, F, 'PWM na ponte H deveria deixar o motor devagar, sem falhas');
+  const tela = (fios, regras = [{ se: 'sempre', pino: 'i2c', entao: 'texto:OI' }]) => assentar(mk([esp(regras, ['g21', 'g22', '5v']), { id: 't', tipo: 'oled' }], fios)).pecas.t.nivel;
+  const certo = [['e.3v3', 't.v'], ['e.gnd', 't.g'], ['e.g21', 't.sda'], ['e.g22', 't.scl']];
+  ok(tela(certo) === 'texto', F, 'tela com SDA no 21 e SCL no 22 deveria mostrar o texto');
+  ok(tela(certo, [{ se: 'sempre', pino: 'i2c', entao: 'mostra:g34' }]) === 'numero', F, 'tela deveria mostrar o número quando o programa pede a leitura');
+  ok(tela([['e.3v3', 't.v'], ['e.gnd', 't.g'], ['e.g21', 't.scl'], ['e.g22', 't.sda']]) === 'off', F, 'tela com SDA e SCL trocados não deveria funcionar');
+  ok(tela([['e.gnd', 't.g'], ['e.g21', 't.sda'], ['e.g22', 't.scl']]) === 'off', F, 'tela sem alimentação não deveria funcionar');
+  ok(tela(certo, []) === 'off' && tela(certo, [{ se: 'sempre', pino: 'i2c', entao: 'apaga' }]) === 'off', F, 'tela sem programa (ou mandada apagar) fica apagada');
+  const ir = mk([esp([], ['g2']), { id: 'i', tipo: 'ir' }], [['e.3v3', 'i.v'], ['e.gnd', 'i.g'], ['e.g4', 'i.out']]);
+  ok(assentar(ir).pecas.e.leituras.g4.d === 1, F, 'receptor infravermelho em repouso deveria dar 1');
+  ir.pecas[1].estado.fechada = true;
+  ok(assentar(ir).pecas.e.leituras.g4.d === 0, F, 'receptor infravermelho recebendo sinal deveria dar 0');
 }
 
 // Offline: tudo o que o jogo carrega precisa estar na lista do offline.json, senão ele não abre sem internet

@@ -183,6 +183,19 @@ export function assentar(circ) {
     }
     res.pwm = d;
   }
+  // Módulos de dados: o que a tela mostra, a matriz desenha e o MP3 toca vem do programa do ESP32.
+  const esp = circ.pecas.find((p) => p.tipo === 'esp32');
+  for (const p of circ.pecas) {
+    const barra = MODELOS[p.tipo].barra;
+    const obs = res.pecas[p.id];
+    if (!barra || obs.nivel !== 'on') continue;
+    const conteudo = esp && res.pecas[esp.id].out?.[barra];
+    if (typeof conteudo !== 'string') { obs.nivel = 'off'; continue; }
+    const [tipo, valor] = conteudo.split(':');
+    obs.conteudo = conteudo;
+    obs.nivel = tipo === 'texto' ? 'texto' : tipo === 'mostra' ? 'numero' : tipo === 'desenho' ? valor : 't' + valor;
+    if (tipo === 'mostra') obs.valor = res.pecas[esp.id].leituras?.[valor]?.a ?? 0;
+  }
   return res;
 }
 

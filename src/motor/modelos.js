@@ -7,7 +7,7 @@
 // Capítulos futuros (relé, transistor, capacitor, GPIO) entram como novos modelos
 // usando as mesmas primitivas mais um estado interno iterado pelo simulador.
 
-import { rodar, pinosDoPrograma, ehGpio } from './esp32.js';
+import { rodar, pinosDoPrograma, ehGpio, BARRAS } from './esp32.js';
 
 export const VF_LED = { vermelho: 2.0, amarelo: 2.0, verde: 2.1, azul: 3.0, branco: 3.0 };
 
@@ -361,7 +361,7 @@ export const MODELOS = {
     pinos: (p) => [...(p.props?.esq ?? []), ...(p.props?.dir ?? [])],
     temporal: (p) => (p.props?.regras ?? []).some((r) => `${r.entao}|${r.senao}`.includes('pisca')),
     // saídas em PWM parcial: o simulador resolve a fase ligada e a desligada e mistura (ver assentar)
-    dutyParcial: (p) => Object.values(p.estado?.out ?? {}).filter((d) => d > 0 && d < 1),
+    dutyParcial: (p) => Object.values(p.estado?.out ?? {}).filter((d) => typeof d === 'number' && d > 0 && d < 1),
     elementos: (p) => planoEsp(p).map((x) => x.el),
     observar: (p, V, I, viv) => {
       const plano = planoEsp(p);
@@ -389,6 +389,48 @@ export const MODELOS = {
     aoTique: (p) => ({ t: (p.estado?.t ?? 0) + DT }),
   },
 
+  servo: {
+    nome: 'Servo',
+    pinos: ['s', 'v', 'g'],
+    saida: true,
+    // Servo de modelismo: + e − em 5 V, e um fio de sinal. O ângulo vem da largura do pulso que chega no sinal.
+    elementos: () => [{ t: 'R', a: 'v', b: 'g', g: 1 / 500 }],
+    observar: (p, V) => ({ alimentado: V.v - V.g >= 4, sinal: V.s - V.g > 1.65, angulo: null, nivel: 'off' }),
+    misturar: (a, b, d) => {
+      if (!a.alimentado || !a.sinal || b.sinal) return { angulo: null, nivel: 'off' };
+      const angulo = Math.max(0, Math.min(180, ((d - 0.025) / 0.1) * 180));
+      return { angulo, nivel: angulo < 20 ? 'a0' : Math.abs(angulo - 90) < 20 ? 'a90' : angulo > 160 ? 'a180' : 'meio' };
+    },
+  },
+
+  ponteh: {
+    nome: 'Ponte H',
+    pinos: ['in1', 'in2', 'out1', 'out2', 'vm', 'gnd'],
+    // Quatro chaves eletrônicas em volta do motor. Cada entrada em 1 leva a sua saída ao + do motor; em 0, ao GND.
+    elementos: (p) => [1, 2].map((k) => (p.estado?.['a' + k]
+      ? { t: 'R', a: 'vm', b: 'out' + k, g: 2 }
+      : { t: 'R', a: 'out' + k, b: 'gnd', g: 2 })),
+    observar: (p, V) => ({ in1: V.in1 - V.gnd > 1.65, in2: V.in2 - V.gnd > 1.65, nivel: 'on' }),
+    evoluir: (p, obs) => (obs.in1 !== !!p.estado?.a1 || obs.in2 !== !!p.estado?.a2 ? { a1: obs.in1, a2: obs.in2 } : null),
+  },
+
+  ir: {
+    nome: 'Receptor infravermelho',
+    pinos: ['out', 'g', 'v'],
+    entrada: 'bool',
+    // Receptor de controle remoto: a saída descansa em nível alto e cai para 0 enquanto chega sinal (estado.fechada).
+    elementos: (p) => [
+      { t: 'R', a: 'v', b: 'g', g: 1 / 5000 },
+      { t: 'R', a: 'v', b: 'out', g: 1 / 10000 },
+      ...(p.estado?.fechada ? [{ t: 'R', a: 'out', b: 'g', g: 1 / 100 }] : []),
+    ],
+    observar: (p) => ({ nivel: p.estado?.fechada ? 'on' : 'off' }),
+  },
+
+  oled: moduloDeDados('Tela OLED', 'i2c', { sda: 'g21', scl: 'g22' }),
+  matriz: moduloDeDados('Matriz de LED', 'spi', { din: 'g23', clk: 'g18', cs: 'g5' }),
+  mp3: moduloDeDados('Tocador de MP3', 'serial', { rx: 'g17' }),
+
   trilha: {
     nome: 'Trilha',
     pinos: (p) => Array.from({ length: p.props?.n ?? 3 }, (_, i) => 'p' + i),
@@ -405,11 +447,34 @@ export const MODELOS = {
   },
 };
 
+// Módulo que recebe dados do ESP32 por um barramento. Funciona quando está alimentado (3,3 V ou 5 V)
+// e cada fio de dados chega ao pino certo da placa (reconhecido pela tensão de assinatura daquela linha).
+function moduloDeDados(nome, barra, linhas) {
+  const dados = Object.keys(linhas);
+  return {
+    nome, barra,
+    pinos: ['v', 'g', ...dados],
+    saida: true,
+    elementos: () => [{ t: 'R', a: 'v', b: 'g', g: 1 / 1000 }],
+    observar: (p, V) => {
+      const alimentado = V.v - V.g > 2.8 && V.v - V.g < 5.6;
+      const ligado = dados.every((d) => Math.abs((V[d] - V.g) - BARRAS[barra].pinos[linhas[d]]) < 0.2);
+      return { alimentado, ligado, nivel: alimentado && ligado ? 'on' : 'off' };
+    },
+  };
+}
+
 // Elementos elétricos do ESP32, pino a pino: fontes de 3,3 V e 5 V, GND, saídas (0 V ou 3,3 V, fracas) e pull-ups internos.
 function planoEsp(p) {
-  const { saidas, entradas } = pinosDoPrograma(p.props?.regras);
+  const { saidas, entradas, linhas } = pinosDoPrograma(p.props?.regras);
   const plano = [];
+  // barramento só "fala" quando há conteúdo para mandar (tela apagada e MP3 parado ficam mudos)
+  const falando = (pino) => Object.entries(BARRAS).some(([b, def]) => pino in def.pinos && typeof p.estado?.out?.[b] === 'string');
   for (const pino of pinosDe(p)) {
+    if (pino in linhas) {
+      if (falando(pino)) plano.push({ pino, papel: 'barra', el: { t: 'V', p: pino, n: '#', v: linhas[pino], r: 1000, imax: 1 } });
+      continue;
+    }
     if (pino === '3v3') plano.push({ pino, papel: 'fonte', el: { t: 'V', p: pino, n: '#', v: 3.3, r: 0.5, imax: 0.8 } });
     else if (pino === '5v') plano.push({ pino, papel: 'fonte', el: { t: 'V', p: pino, n: '#', v: 5, r: 0.5, imax: 1 } });
     else if (pino.startsWith('gnd')) plano.push({ pino, papel: 'gnd', el: { t: 'R', a: pino, b: '#', g: 1000 } });
