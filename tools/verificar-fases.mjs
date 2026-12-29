@@ -10,7 +10,7 @@ import { simular, assentar } from '../src/motor/sim.js';
 import { avaliar, circuitoDaFase, aplicarPassos, proximoPasso, virarPeca } from '../src/motor/validar.js';
 import { todosOsPinos, meiaExtensao } from '../src/pecas/geometria.js';
 
-const NIVEIS = new Set(['on', 'fraco', 'off', 'horario', 'anti', 'oscila']);
+const NIVEIS = new Set(['on', 'fraco', 'off', 'horario', 'anti', 'oscila', 'pisca', 'vivo']);
 const erros = [];
 let checagens = 0;
 const ok = (cond, fase, msg) => { checagens++; if (!cond) erros.push(`[${fase}] ${msg}`); };
@@ -262,6 +262,28 @@ for (const cap of CAPITULOS) {
     [['a.y', 'r.a'], ['r.b', 'q.b'], ['q.e', 'g.p0'], ['v.p0', 'l.a'], ['l.b', 'q.c']]);
   r = assentar(c);
   ok(r.pecas.l.nivel === 'on' && r.falhas.length === 0, F, 'saída lógica com resistor e transistor deveria acender a lâmpada sem sobrecarga');
+}
+
+// Offline: tudo o que o jogo carrega precisa estar na lista do offline.json, senão ele não abre sem internet
+{
+  const { readdirSync, readFileSync, statSync } = await import('node:fs');
+  const { join, relative } = await import('node:path');
+  const raiz = new URL('..', import.meta.url).pathname;
+  const andar = (dir) => readdirSync(join(raiz, dir)).flatMap((n) => {
+    const rel = join(dir, n);
+    return statSync(join(raiz, rel)).isDirectory() ? andar(rel) : [relative('.', rel)];
+  });
+  const offline = JSON.parse(readFileSync(join(raiz, 'offline.json'), 'utf8'));
+  const lista = new Set(offline.arquivos.filter((f) => f !== './'));
+  ok(offline.arquivos.includes('./') && /^faisca-/.test(offline.versao), 'offline', 'offline.json precisa da página inicial ("./") e de uma versão');
+  ok(readFileSync(join(raiz, 'index.html'), 'utf8').includes(`name="faisca-versao" content="${offline.versao}"`), 'offline', 'a versão do index.html não bate com a do offline.json');
+  const precisa = ['index.html', 'manifest.webmanifest', ...andar('css'), ...andar('src'),
+    ...andar('fonts').filter((f) => f.endsWith('.woff2')), ...andar('icons').filter((f) => f !== 'icons/icone-mascara.svg')];
+  for (const f of precisa) ok(lista.has(f), 'offline', `"${f}" não está na lista de arquivos do offline.json`);
+  for (const f of lista) ok(precisa.includes(f), 'offline', `offline.json lista "${f}", que não existe`);
+  const html = readFileSync(join(raiz, 'index.html'), 'utf8');
+  const css = readFileSync(join(raiz, 'css/app.css'), 'utf8');
+  ok(!/(?:href|src)="https?:\/\//.test(html) && !/url\(["']?https?:\/\//.test(css), 'offline', 'a página carrega algo de outro site: sem internet isso trava ou falha');
 }
 
 if (erros.length) {

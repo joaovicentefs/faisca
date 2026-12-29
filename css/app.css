@@ -396,3 +396,21 @@ ol, ul { padding: 0; list-style: none; }
   .rodape-fase.larga #btn-testar { min-height: 40px; padding: 6px 18px; font-size: 16px; }
   .rodape-fase.larga .testes-cab { justify-content: flex-start; gap: 12px; }
 }
+
+/* capítulo 5: memória, tempo e sinais */
+.t-cap { font: 700 10px var(--f-mono); fill: #dfe8f2; }
+.t-ff { font: 700 12px var(--f-texto); fill: #16302b; }
+.p-flipflop.um .t-bit, .p-botao01.um .t-bit { fill: var(--faisca); }
+.p-flipflop .t-bit { font-size: 15px; }
+.p-ldr.escuro .lua { display: inline; }
+.p-ldr.escuro .sol { display: none; }
+.p-ldr.escuro .tampa { opacity: .62; }
+.p-capacitor.invertido .capa { animation: pisca .3s steps(2) infinite; fill: #7a1f1a; }
+.teste { position: relative; overflow: hidden; }
+.teste.atual::before { content: ""; position: absolute; left: 0; bottom: 0; height: 4px; width: calc(var(--prog, 0) * 100%); background: var(--faisca); border-radius: 0 2px 2px 0; }
+.sai.n-pisca i { background: var(--faisca); border-color: var(--faisca); animation: pisca .5s steps(2) infinite; }
+.sai.n-vivo i { background: linear-gradient(90deg, var(--faisca) 50%, transparent 50%); border-color: var(--faisca); }
+
+/* PWA: estado do jogo guardado e dica de instalação */
+.pe .offline { font-size: 13px; line-height: 1.35; color: var(--suave); max-width: 40ch; }
+.pe #offline-estado { color: var(--ok); font-weight: 600; }

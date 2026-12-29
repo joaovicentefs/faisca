@@ -3,7 +3,9 @@
 // Saída: tensões por pino, corrente por fio, observação por peça e lista de falhas.
 // Função pura e determinística: mesma entrada, mesma saída.
 import { resolverLinear } from './solver.js';
-import { MODELOS, pinosDe } from './modelos.js';
+import { MODELOS, pinosDe, DT } from './modelos.js';
+
+export { DT };
 
 const G_FIO = 20;      // fio: 0,05 Ω
 const G_MIN = 1e-7;    // fuga mínima para nós soltos não deixarem a matriz singular
@@ -173,16 +175,25 @@ export function assentar(circ) {
   const ultima = {};   // última corrente não nula de cada bobina, para saber o sentido do pico
   let res;
   for (const p of circ.pecas) if (p.estado?.oscila) p.estado.oscila = false;
-  for (let it = 0; it < 32; it++) {
+  let instavel = null;
+  for (let it = 0; it < 64 && !instavel; it++) {
     res = simular(circ);
     let mudou = false;
+    let umaPorta = false;
     for (const p of circ.pecas) {
-      if (MODELOS[p.tipo].indutivo && Math.abs(res.pecas[p.id].i) > 0.001) ultima[p.id] = res.pecas[p.id].i;
-      const novo = MODELOS[p.tipo].evoluir?.(p, res.pecas[p.id]);
+      const m = MODELOS[p.tipo];
+      if (m.indutivo && Math.abs(res.pecas[p.id].i) > 0.001) ultima[p.id] = res.pecas[p.id].i;
+      // Portas trocam uma de cada vez (como no chip de verdade, nunca exatamente juntas): é isso que deixa
+      // duas portas cruzadas escolherem um lado e guardarem um bit. Flip-flops capturam todos no mesmo instante.
+      if (m.umPorVez && umaPorta) continue;
+      const novo = m.evoluir?.(p, res.pecas[p.id]);
       if (!novo) continue;
+      if (m.umPorVez) umaPorta = true;
       Object.assign(p.estado, novo);
       trocas[p.id] = (trocas[p.id] ?? 0) + 1;
       mudou = true;
+      // porta realimentada sem atraso nenhum: nunca assenta
+      if (m.umPorVez && trocas[p.id] >= 8) instavel = p.id;
     }
     if (!mudou) break;
   }
@@ -196,6 +207,7 @@ export function assentar(circ) {
     } else if (p.tipo === 'rele') eventos.push({ tipo: 'clique', peca: id, ativo: !!p.estado.ativo });
   }
   if (Object.keys(trocas).length) res = simular(circ);
+  if (instavel) res.falhas.push({ tipo: 'instavel', peca: instavel });
 
   // Pico indutivo: a corrente da bobina foi cortada. Para onde ela vai?
   for (const p of circ.pecas) {
@@ -215,5 +227,46 @@ export function assentar(circ) {
     p.estado.iAnt = p.estado.oscila ? 0 : obs.i;
   }
   res.eventos = eventos;
+  res.t = circ.t ?? 0;
+  for (const p of circ.pecas) if (MODELOS[p.tipo].saida) res.pecas[p.id].pisca = piscando(p, res.t);
   return res;
+}
+
+// Uma saída está piscando quando trocou de estado pelo menos 3 vezes nos últimos 5 segundos,
+// num ritmo que dá para ver (tremer a cada tique não conta).
+const piscando = (p, t) => {
+  const m = p.estado?.mud;
+  if (!m || m.length < 3) return false;
+  const [a, b, c] = m.slice(-3);
+  // ainda no ritmo: a última troca não pode ser muito mais antiga que o intervalo entre as anteriores
+  return t - a <= 5 && c - a >= 0.3 && t - c <= Math.max(1, 1.5 * (c - b));
+};
+
+// Avança o relógio em um tique (DT segundos): resolve o circuito, grava a nova carga dos capacitores
+// e anota quando cada saída troca de estado. É o que dá vida a capacitor, pisca-pisca e botão que quica.
+export function avancar(circ) {
+  const res = assentar(circ);
+  const t = (circ.t ?? 0) + DT;
+  circ.t = t;
+  for (const p of circ.pecas) {
+    const m = MODELOS[p.tipo];
+    const novo = m.aoTique?.(p, res.pecas[p.id]);
+    if (novo) {
+      for (const [k, v] of Object.entries(novo)) {
+        if (v === undefined) delete p.estado[k]; else p.estado[k] = v;
+      }
+    }
+    if (m.saida) {
+      const ligada = res.pecas[p.id].nivel !== 'off';
+      if (p.estado.ult !== undefined && ligada !== p.estado.ult) p.estado.mud = [...(p.estado.mud ?? []).slice(-3), t];
+      p.estado.ult = ligada;
+      res.pecas[p.id].pisca = piscando(p, t);
+    }
+  }
+  res.t = t;
+  return res;
+}
+
+export function temTempo(circ) {
+  return circ.pecas.some((p) => MODELOS[p.tipo].temporal?.(p));
 }

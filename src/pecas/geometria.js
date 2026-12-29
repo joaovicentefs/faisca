@@ -19,6 +19,11 @@ export const GEOMETRIA = {
     nf: { x: 12, y: 52, dir: BAIXO }, com: { x: 48, y: 52, dir: BAIXO }, na: { x: 84, y: 52, dir: BAIXO } } },
   npn:        { meia: [32, 40], pinos: { c: { x: 0, y: -40, dir: CIMA, rotulo: 'C' }, b: { x: -40, y: 0, dir: ESQ, rotulo: 'B' }, e: { x: 0, y: 40, dir: BAIXO, rotulo: 'E' } } },
   mosfet:     { meia: [32, 40], pinos: { d: { x: 0, y: -40, dir: CIMA, rotulo: 'D' }, g: { x: -40, y: 0, dir: ESQ, rotulo: 'G' }, s: { x: 0, y: 40, dir: BAIXO, rotulo: 'S' } } },
+  capacitor:  { meia: [24, 44], pinos: { a: { x: 0, y: -44, dir: CIMA, rotulo: '+' }, b: { x: 0, y: 44, dir: BAIXO, rotulo: '−' } } },
+  ldr:        { meia: [44, 22], pinos: { a: { x: -44, y: 0, dir: ESQ }, b: { x: 44, y: 0, dir: DIR } } },
+  botao01:    { meia: [28, 30], pinos: { y: { x: 0, y: 30, dir: BAIXO } } },
+  flipflop:   { meia: [40, 44], pinos: {
+    d: { x: -20, y: -44, dir: CIMA }, ck: { x: 20, y: -44, dir: CIMA }, q: { x: -20, y: 44, dir: BAIXO }, nq: { x: 20, y: 44, dir: BAIXO } } },
   chave01:    { meia: [28, 30], pinos: { y: { x: 0, y: 30, dir: BAIXO } } },
   ledlog:     { meia: [22, 34], pinos: { a: { x: 0, y: -34, dir: CIMA } } },
   inversor:   { meia: [28, 40], pinos: { a: { x: 0, y: -40, dir: CIMA }, y: { x: 0, y: 40, dir: BAIXO } } },

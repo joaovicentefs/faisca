@@ -36,10 +36,15 @@ const PALAVRA = {
   buzzer: { on: 'tocando', fraco: 'baixo', off: 'mudo' },
   ledlog: { on: 'acesa', off: 'apagada' },
 };
+// palavras que valem para qualquer saída nas fases com relógio
+const PALAVRA_TEMPO = { pisca: 'piscando', vivo: 'ainda com luz' };
+const palavra = (tipo, n) => PALAVRA[tipo][n] ?? (tipo === 'buzzer' && n === 'pisca' ? 'bipando' : PALAVRA_TEMPO[n]) ?? n;
 const ENTRADA = {
   chave: (v) => (v ? 'ligada' : 'desligada'),
   botao: (v) => (v ? 'apertado' : 'solto'),
   chave01: (v) => (v ? 'em 1' : 'em 0'),
+  botao01: (v) => (v ? 'apertado' : 'solto'),
+  ldr: (v) => (v ? 'tampado' : 'no claro'),
   comutadora: (v) => (v === 'b' ? 'em B' : 'em A'),
 };
 
@@ -56,6 +61,8 @@ let usouDica = false;
 let venceu = false;
 let rodando = false;
 let avisoTimer = 0;
+let tRef = 0;          // instante (no relógio da simulação) em que o passo atual começou a contar
+let atualizacaoPendente = false;   // saiu versão nova: recarrega quando o jogador estiver na tela inicial
 
 const tab = criarTabuleiro($('#tab'), {
   aoMudar, aoAviso: mostrarAviso, aoSelecionar: desenharFerramentas,
@@ -77,7 +84,7 @@ function mostrarTela(nome) {
   $('#inicio').hidden = nome !== 'inicio';
   $('#jogo').hidden = nome === 'inicio';
   $('#jogo').dataset.modo = nome;
-  if (nome === 'inicio') { tab.silenciar(); desenharInicio(); }
+  if (nome === 'inicio') { tab.pausar(); desenharInicio(); aplicarAtualizacao(); }
 }
 
 function desenharInicio() {
@@ -186,14 +193,16 @@ function aoMudar(res, motivo) {
     mostrarAviso('Errou um fio? Toque nele e depois em Apagar fio.');
   }
   if (modo === 'bancada') {
-    if (motivo !== 'carga') { prog.bancada = tab.circuito(); salvar(); }
+    if (motivo !== 'carga' && motivo !== 'tempo') { prog.bancada = tab.circuito(); salvar(); }
     return;
   }
   if (modo !== 'fase' || !fase) return;
   const circ = tab.circuito();
-  if (usouDica && motivo !== 'entrada') atualizarPasso();
+  if (usouDica && motivo !== 'entrada' && motivo !== 'tempo') atualizarPasso();
   if (['fio', 'desfazer', 'refazer', 'trocar', 'queima'].includes(motivo)) { vistos.clear(); linhaErro = -1; }
-  const av = avaliar(fase, circ);
+  const agora = tab.tempo();
+  if (motivo !== 'tempo') tRef = agora;
+  const av = avaliar(fase, circ, { leve: true });
   if (av.indice !== tabelaIdx) { tabelaIdx = av.indice; vistos.clear(); }
   const tabela = av.tabela;
   let i;
@@ -201,8 +210,11 @@ function aoMudar(res, motivo) {
     // passos em ordem: um pico de tensão no meio do caminho zera a contagem
     if (picoVale(fase) && res.eventos?.some((e) => e.tipo === 'pico')) vistos.clear();
     i = Math.min(vistos.size, tabela.length - 1);
-    if (vistos.size < tabela.length && entradasBatem(circ, entradasPorPasso(fase)[i]) && linhaConfere(tabela[i], res, circ)) {
+    // passo com espera: só confere depois que o relógio andou o tempo pedido, com as entradas paradas
+    const esperou = agora - tRef >= (tabela[i].aguarde ?? 0) - 1e-6;
+    if (vistos.size < tabela.length && esperou && entradasBatem(circ, entradasPorPasso(fase)[i]) && linhaConfere(tabela[i], res, circ)) {
       vistos.add(i);
+      tRef = agora;
       if (linhaErro === i) linhaErro = -1;
       if (motivo !== 'carga') som.certo();
       i = Math.min(vistos.size, tabela.length - 1);
@@ -220,6 +232,10 @@ function aoMudar(res, motivo) {
     }
   }
   desenharTestes(tabela, i, circ);
+  // barra de espera no passo atual
+  const atualEl = $('#testes .teste.atual');
+  const aguarde = av.sequencial && !vistos.has(i) ? tabela[i]?.aguarde : 0;
+  if (atualEl) atualEl.style.setProperty('--prog', aguarde && entradasBatem(circ, entradasPorPasso(fase)[i]) ? Math.min(1, (agora - tRef) / aguarde).toFixed(2) : '0');
   if (!venceu && vistos.size === tabela.length) {
     venceu = true;
     setTimeout(vencer, 850);
@@ -254,7 +270,7 @@ function desenharTestes(tabela, atual, circ) {
     const quando = t.rotulo ? `${i + 1}. ${t.rotulo}` : textoQuando(t, circ);
     const saidas = Object.entries(t.espera).map(([id, n]) => {
       const p = circ.pecas.find((x) => x.id === id);
-      return `<span class="sai n-${n}"><i></i>${esc(nomePeca(p))} ${PALAVRA[p.tipo][n]}</span>`;
+      return `<span class="sai n-${n}"><i></i>${esc(nomePeca(p))} ${palavra(p.tipo, n)}</span>`;
     }).join('');
     const st = vistos.has(i) ? 'ok' : linhaErro === i ? 'erro' : '';
     return `<button class="teste ${st}${i === atual ? ' atual' : ''}" data-linha="${i}" ${quando && !t.rotulo ? '' : 'disabled'}>
@@ -279,6 +295,8 @@ function explicar(teste, res, circ) {
     return 'Tem peça queimada. Toque nela para trocar e corrija o que deixou passar corrente ou tensão demais.';
   }
   if (res.falhas.some((f) => f.tipo === 'quente')) return 'O resistor está torrando. Ele não pode ficar sozinho entre o + e o GND.';
+  if (res.falhas.some((f) => f.tipo === 'invertido')) return 'O capacitor está ao contrário. O lado da faixa clara (−) vai para o GND.';
+  if (res.falhas.some((f) => f.tipo === 'instavel')) return 'A porta está realimentada sem atraso e não assenta. O sinal volta pelo resistor, e o capacitor vai da entrada ao GND.';
   if (res.falhas.some((f) => f.tipo === 'sobrecarga')) return 'Tem saída lógica sobrecarregada. Saída só se liga em entrada de porta ou em luz, nunca em outra saída.';
   if (res.falhas.some((f) => f.tipo === 'solta')) return 'Tem porta com uma entrada solta, marcada com "?". Entrada solta não é 0 nem 1: ligue as duas.';
   if (res.falhas.some((f) => f.tipo === 'flutua')) return 'O gate do MOSFET está solto. Falta um resistor de pull-down dele até o GND.';
@@ -287,8 +305,8 @@ function explicar(teste, res, circ) {
   for (const [id, n] of Object.entries(teste.espera)) {
     if (confere(res.pecas[id], n)) continue;
     const p = circ.pecas.find((x) => x.id === id);
-    const obtido = PALAVRA[p.tipo][res.pecas[id]?.sentido ?? res.pecas[id]?.nivel ?? 'off'];
-    return `${quando ? (teste.rotulo ? quando : 'Com ' + quando) + ': ' : ''}${nomePeca(p)} devia ficar ${PALAVRA[p.tipo][n]}, mas está ${obtido}.`;
+    const obtido = palavra(p.tipo, res.pecas[id]?.sentido ?? res.pecas[id]?.nivel ?? 'off');
+    return `${quando ? (teste.rotulo ? quando : 'Com ' + quando) + ': ' : ''}${nomePeca(p)} devia ficar ${palavra(p.tipo, n)}, mas está ${obtido}.`;
   }
   return 'Quase. Confira cada linha dos testes.';
 }
@@ -312,7 +330,7 @@ async function testar() {
   for (const i of ordem) {
     if (fase !== faseDoTeste || modo !== 'fase') break;
     tab.definirEntradas(tabela[i].quando ?? {});
-    await espera(620);
+    await espera(Math.max(620, (tabela[i].aguarde ?? 0) * 1000 + 450));
     if (fase !== faseDoTeste || modo !== 'fase') break;
     if (!vistos.has(i)) {
       linhaErro = i;
@@ -328,7 +346,7 @@ async function testar() {
   if (falhou || !venceu) {
     // solta os botões para o buzzer ou a ventoinha não ficarem ligados depois do teste
     const soltar = {};
-    for (const p of tab.circuito().pecas) if (p.tipo === 'botao' && p.estado.fechada) soltar[p.id] = false;
+    for (const p of tab.circuito().pecas) if (MODELOS[p.tipo].momentaneo && p.estado.fechada) soltar[p.id] = false;
     if (Object.keys(soltar).length) tab.definirEntradas(soltar, { mudo: true });
     else aoMudar(tab.resultado(), 'entrada');
   }
@@ -352,7 +370,7 @@ function vencer() {
   const novos = ultima ? cap.cartoes.filter((k) => !prog.cartoes.includes(k.id)) : [];
   prog.cartoes.push(...novos.map((k) => k.id));
   salvar();
-  tab.silenciar();
+  tab.pausar();
   som.vitoria();
   [0, 1, 2].slice(0, n).forEach((i) => setTimeout(() => som.estrela(i), 620 + i * 260));
 
@@ -508,7 +526,7 @@ function desenharFerramentas(p) {
   if (modo !== 'bancada' || !p) { el.hidden = true; return; }
   el.hidden = false;
   const rotuloValor = { resistor: 'Trocar valor', led: 'Trocar cor', fonte: '5 V / 12 V', lampada: '5 V / 12 V', motor: '5 V / 12 V',
-    rele: '5 V / 12 V', botao: 'NA / NF', diodo: 'Virar', trilha: 'Energia', porta: 'Trocar porta' }[p.tipo];
+    rele: '5 V / 12 V', botao: 'NA / NF', diodo: 'Virar', trilha: 'Energia', porta: 'Trocar porta', capacitor: 'Trocar valor', inversor: 'Comum / Schmitt' }[p.tipo];
   const extra = rotuloValor ? `<button data-ferr="valor">${rotuloValor}</button>` : '';
   el.innerHTML = `<span class="mono">${esc(MODELOS[p.tipo].nome.toUpperCase())}</span>
     <button data-ferr="girar">Girar</button>${extra}<button data-ferr="tirar" class="perigo">Tirar</button>`;
@@ -616,7 +634,95 @@ quente?.snapshot?.(() => ({ modo, faseId: modo === 'fase' ? fase?.id : null }));
 if (quente?.ready) quente.ready(iniciar);
 else iniciar(quente?.data ?? {});
 
-// PWA: cache offline. Dentro de um iframe de visualização o registro é recusado, e tudo bem.
-if ('serviceWorker' in navigator && location.protocol === 'https:') {
-  addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(() => {}); });
+// ---------- PWA: jogo guardado no aparelho ----------
+// O service worker (sw.js) guarda todos os arquivos. Aqui a página: registra, avisa quando o jogo
+// está pronto para abrir sem internet, e troca para a versão nova quando uma é publicada.
+function aplicarAtualizacao() {
+  if (!atualizacaoPendente || modo !== 'inicio' || !$('#modal').hidden) return;
+  // nunca recarrega em laço: uma vez só para cada versão nova
+  if (sessionStorage.getItem('faisca.recarga') === atualizacaoPendente) return;
+  sessionStorage.setItem('faisca.recarga', atualizacaoPendente);
+  location.reload();
+}
+
+function mostrarEstadoOffline(texto) {
+  const el = $('#offline-estado');
+  el.textContent = texto;
+  el.hidden = !texto;
+}
+
+function dicaDeInstalar() {
+  const instalado = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  if (instalado) return;
+  const ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const el = $('#instalar-dica');
+  el.textContent = ios
+    ? 'Para virar app no iPhone: abra no Safari, toque em Compartilhar e depois em "Adicionar à Tela de Início".'
+    : 'Para virar app: no menu do navegador, escolha "Instalar app" ou "Adicionar à tela inicial".';
+  el.hidden = false;
+}
+
+// Baixa a versão publicada para um cache novo e só então aponta o jogo para ela.
+// Devolve a versão que ficou guardada, ou null se não deu (sem internet, por exemplo).
+async function guardarJogo() {
+  const info = await (await fetch('offline.json', { cache: 'no-store' })).json();
+  const meta = await caches.open('faisca-meta');
+  const guardada = await (await meta.match('atual'))?.text();
+  if (guardada !== info.versao || (await (await caches.open(info.versao)).keys()).length < info.arquivos.length) {
+    const novo = await caches.open(info.versao);
+    // "fresco" faz o service worker deixar o pedido ir à rede; a cópia é guardada sem esse sufixo
+    await Promise.all(info.arquivos.map(async (u) => {
+      const res = await fetch(`${u === './' ? './' : u}?fresco=${encodeURIComponent(info.versao)}`, { cache: 'no-store' });
+      if (!res.ok) throw new Error('falhou ' + u);
+      await novo.put(u, res);
+    }));
+    await meta.put('atual', new Response(info.versao));
+    navigator.serviceWorker.controller?.postMessage('trocou');
+    for (const nome of await caches.keys()) {
+      if (nome.startsWith('faisca-') && nome !== 'faisca-meta' && nome !== info.versao) await caches.delete(nome);
+    }
+  }
+  return info.versao;
+}
+
+const localDeTeste = ['localhost', '127.0.0.1'].includes(location.hostname);
+if ('serviceWorker' in navigator && 'caches' in window && (location.protocol === 'https:' || localDeTeste) && window.top === window) {
+  const minhaVersao = document.querySelector('meta[name="faisca-versao"]')?.content;
+  // O service worker no comando é o atual? (Um antigo responderia aos downloads com arquivos velhos.)
+  const swAtual = () => new Promise((ok) => {
+    const c = navigator.serviceWorker.controller;
+    if (!c) { ok(false); return; }
+    const ouvir = (e) => { if (e.data?.sw === 2) { navigator.serviceWorker.removeEventListener('message', ouvir); ok(true); } };
+    navigator.serviceWorker.addEventListener('message', ouvir);
+    c.postMessage('quem?');
+    setTimeout(() => { navigator.serviceWorker.removeEventListener('message', ouvir); ok(false); }, 1500);
+  });
+  let conferindo = false;
+  const conferir = async () => {
+    if (conferindo) return;
+    conferindo = true;
+    try {
+      if (!(await swAtual())) { conferindo = false; return; }   // ainda não assumiu: tenta de novo no controllerchange
+      const versao = await guardarJogo();
+      if (navigator.serviceWorker.controller) mostrarEstadoOffline('Jogo guardado neste aparelho: funciona sem internet.');
+      // a página aberta é de uma versão anterior à que acabou de ser guardada: recarrega na tela inicial
+      if (minhaVersao && versao !== minhaVersao) { atualizacaoPendente = versao; aplicarAtualizacao(); }
+    } catch {
+      // sem internet: vale o que já está guardado
+      const guardada = await caches.open('faisca-meta').then((c) => c.match('atual')).catch(() => null);
+      if (guardada && navigator.serviceWorker.controller) mostrarEstadoOffline('Jogo guardado neste aparelho: funciona sem internet.');
+    }
+    conferindo = false;
+  };
+  const registrar = () => {
+    navigator.serviceWorker.register('sw.js').then(() => navigator.serviceWorker.ready).then(conferir).catch(() => {});
+    navigator.serviceWorker.addEventListener('controllerchange', conferir);
+    // ao voltar para o app (o iPhone deixa o app dormindo), confere se saiu versão nova
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) conferir(); });
+    addEventListener('online', conferir);
+    // pede ao navegador para não apagar o jogo guardado nem o progresso quando faltar espaço
+    navigator.storage?.persist?.().catch(() => {});
+    dicaDeInstalar();
+  };
+  if (document.readyState === 'complete') registrar(); else addEventListener('load', registrar);
 }

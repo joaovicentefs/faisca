@@ -7,6 +7,7 @@
 <meta name="claude:search" content="Faísca é um jogo em português que ensina eletrônica ligando fios com o dedo: fonte, lâmpada, chave, botão, LED com resistor, série, paralelo e chave de duas posições. O jogador puxa fios de pino a pino sobre um tapete de bancada verde, vê a corrente correr e passa por 15 fases com testes ao vivo, além de um modo livre de bancada. Parece um simulador de circuitos em forma de quebra-cabeça, primeiro capítulo de um caminho até o ESP32.">
 <meta name="description" content="Jogo que ensina eletrônica ligando fios, do liga/desliga ao ESP32.">
 <meta name="theme-color" content="#0c2b27">
+<meta name="faisca-versao" content="faisca-v1">
 <meta name="color-scheme" content="dark">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -16,8 +17,7 @@
 <link rel="icon" href="icons/icone.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="stylesheet" href="css/app.css">
-<!-- Com internet, as fontes vêm do Google Fonts; sem internet (PWA instalado), valem os arquivos locais de fonts/. -->
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&amp;family=JetBrains+Mono:wght@500;700&amp;display=swap">
+<!-- Nada vem de fora: fontes, sons e desenhos estão todos junto do jogo, para ele abrir sem internet. -->
 </head>
 <body>
 <svg class="defs-globais" width="0" height="0" aria-hidden="true" focusable="false"><defs id="defs"></defs></svg>
@@ -55,12 +55,14 @@
 
   <section class="em-obra">
     <h3>Em construção</h3>
-    <p>Esta é a primeira fatia do jogo. Os próximos capítulos chegam por aqui:</p>
+    <p>O jogo continua crescendo. Os próximos capítulos chegam por aqui:</p>
     <ol id="roteiro"></ol>
   </section>
 
   <footer class="pe">
     <label for="chk-teste"><input type="checkbox" id="chk-teste"> Modo teste: liberar todas as fases e peças</label>
+    <p id="offline-estado" class="offline" hidden></p>
+    <p id="instalar-dica" class="offline" hidden></p>
     <p class="mono">FAÍSCA · VERSÃO <span id="versao">local</span></p>
   </footer>
 </main>

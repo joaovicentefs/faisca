@@ -1,6 +1,6 @@
 // Tabuleiro: desenha o circuito em SVG e cuida de todo o toque
 // (puxar fio com encaixe magnético, tocar peças, pan, zoom com pinça, desfazer/refazer).
-import { simular, assentar } from '../motor/sim.js';
+import { simular, assentar, avancar, temTempo, DT } from '../motor/sim.js';
 import { MODELOS, definirEntrada } from '../motor/modelos.js';
 import { mesmoFio, virarPeca } from '../motor/validar.js';
 import { todosOsPinos, meiaExtensao } from '../pecas/geometria.js';
@@ -14,7 +14,7 @@ const K_MIN = 0.4, K_MAX = 2.6;
 
 const VALORES_R = [100, 220, 1000, 10000];
 const CORES_LED = ['vermelho', 'verde', 'azul', 'amarelo'];
-const PADRAO = { resistor: { r: 220 }, led: { cor: 'vermelho' }, trilha: { n: 4, passo: 60, cor: 'gnd' } };
+const PADRAO = { capacitor: { c: 100 }, resistor: { r: 220 }, led: { cor: 'vermelho' }, trilha: { n: 4, passo: 60, cor: 'gnd' } };
 
 export function criarTabuleiro(svg, cb = {}) {
   svg.innerHTML = `
@@ -87,7 +87,37 @@ export function criarTabuleiro(svg, cb = {}) {
     pintar();
   }
 
+  // Fio que sai de uma peça e volta nela mesma (a saída invertida do flip-flop no próprio D):
+  // em vez de riscar o corpo da peça, contorna pela lateral com cantos arredondados.
+  function contorno(a, b) {
+    const [w] = meiaExtensao(a.peca);
+    const lado = (a.x + b.x) / 2 >= a.peca.x ? 1 : -1;
+    const sx = a.peca.x + lado * (w + 16);
+    const nos = [[a.x, a.y], [a.x, a.y + a.dir[1] * 16], [sx, a.y + a.dir[1] * 16], [sx, b.y + b.dir[1] * 18], [b.x, b.y + b.dir[1] * 18], [b.x, b.y]];
+    const r = 9;
+    let d = `M${nos[0][0]} ${nos[0][1]}`;
+    for (let i = 1; i < nos.length - 1; i++) {
+      const [px, py] = nos[i - 1], [x, y] = nos[i], [nx, ny] = nos[i + 1];
+      const d1 = Math.hypot(x - px, y - py) || 1, d2 = Math.hypot(nx - x, ny - y) || 1;
+      const r1 = Math.min(r, d1 / 2), r2 = Math.min(r, d2 / 2);
+      d += `L${(x - ((x - px) / d1) * r1).toFixed(1)} ${(y - ((y - py) / d1) * r1).toFixed(1)}Q${x} ${y} ${(x + ((nx - x) / d2) * r2).toFixed(1)} ${(y + ((ny - y) / d2) * r2).toFixed(1)}`;
+    }
+    d += `L${b.x} ${b.y}`;
+    // pontos igualmente espaçados ao longo do trajeto, para o toque e para o meio do fio
+    const trechos = nos.slice(1).map((p, i) => Math.hypot(p[0] - nos[i][0], p[1] - nos[i][1]));
+    const total = trechos.reduce((s, t) => s + t, 0) || 1;
+    const pts = [];
+    for (let k = 0; k <= 24; k++) {
+      let resto = (k / 24) * total, i = 0;
+      while (i < trechos.length - 1 && resto > trechos[i]) { resto -= trechos[i]; i++; }
+      const u = trechos[i] ? resto / trechos[i] : 0;
+      pts.push([nos[i][0] + (nos[i + 1][0] - nos[i][0]) * u, nos[i][1] + (nos[i + 1][1] - nos[i][1]) * u]);
+    }
+    return { d, meio: { x: pts[12][0], y: pts[12][1] }, pts };
+  }
+
   function caminho(a, b) {
+    if (a.peca && a.peca === b.peca && a.dir[1] && a.dir[1] === -b.dir[1]) return contorno(a, b);
     const d = Math.hypot(b.x - a.x, b.y - a.y) || 1;
     const k = Math.max(16, Math.min(90, d * 0.38));
     // se o destino fica para trás do pino, a saída reta vira um laço: encurta a alça
@@ -177,8 +207,8 @@ export function criarTabuleiro(svg, cb = {}) {
   }
 
   // ---------- simulação ----------
-  function recalcular(motivo = 'entrada') {
-    st.res = assentar(st.circ);
+  function recalcular(motivo = 'entrada', tique = false) {
+    st.res = tique ? avancar(st.circ) : assentar(st.circ);
     const res = st.res;
 
     let zumbe = false;
@@ -210,6 +240,13 @@ export function criarTabuleiro(svg, cb = {}) {
     }
     st.flutuaAvisado = flutua;
 
+    const invertido = res.falhas.some((f) => f.tipo === 'invertido');
+    if (invertido && !st.invertidoAvisado) cb.aoAviso?.('Capacitor ao contrário! O lado da faixa clara é o negativo e vai para o GND.', 'erro');
+    st.invertidoAvisado = invertido;
+    const instavel = res.falhas.some((f) => f.tipo === 'instavel');
+    if (instavel && !st.instavelAvisado) cb.aoAviso?.('A porta está ligada nela mesma sem atraso: fica instável. O sinal precisa voltar pelo resistor, com o capacitor na entrada.', 'erro');
+    st.instavelAvisado = instavel;
+
     const sobre = res.falhas.some((f) => f.tipo === 'sobrecarga');
     if (sobre && !st.sobreAvisado && motivo !== 'carga') {
       cb.aoAviso?.('Saída lógica sobrecarregada: ela só manda sinal. Não ligue em carga, no GND, no + ou em outra saída.', 'erro');
@@ -228,7 +265,7 @@ export function criarTabuleiro(svg, cb = {}) {
       if ((p.tipo === 'lampada' || p.tipo === 'led' || p.tipo === 'ledlog') && n !== 'off' && (st.niveis[p.id] ?? 'off') === 'off') acendeu = true;
       st.niveis[p.id] = n;
     }
-    if (acendeu && motivo !== 'carga') som.acende();
+    if (acendeu && motivo !== 'carga' && motivo !== 'tempo') som.acende();
     continuo('motor', motorLigado);
     continuo('buzzer', buzzerLigado);
 
@@ -289,6 +326,7 @@ export function criarTabuleiro(svg, cb = {}) {
     let id;
     do { id = 'j' + ++st.nFio; } while (st.circ.fios.some((f) => f.id === id));
     st.circ.fios.push({ id, de, para });
+    religar();
     st.selFio = null;
     cb.aoSelecionarFio?.(null);
     desenhar();
@@ -298,11 +336,18 @@ export function criarTabuleiro(svg, cb = {}) {
     recalcular('fio');
   }
 
+  // Mexeu num fio: as memórias (flip-flops) voltam a zero, como se o circuito fosse religado.
+  // Sem isso, encostar um fio num relógio já em 1 contaria como um pulso que ninguém deu.
+  function religar() {
+    for (const p of st.circ.pecas) if (p.tipo === 'flipflop') { delete p.estado.q; delete p.estado.ckAnt; }
+  }
+
   function removerFio(id) {
     const i = st.circ.fios.findIndex((f) => f.id === id);
     if (i < 0) return;
     registrar();
     st.circ.fios.splice(i, 1);
+    religar();
     st.selFio = null;
     cb.aoSelecionarFio?.(null);
     desenhar();
@@ -342,7 +387,7 @@ export function criarTabuleiro(svg, cb = {}) {
       recalcular('trocar');
       return;
     }
-    if (p.tipo === 'chave' || p.tipo === 'chave01') {
+    if (p.tipo === 'chave' || p.tipo === 'chave01' || p.tipo === 'ldr') {
       p.estado.fechada = !p.estado.fechada;
       som.chave(p.estado.fechada);
       recalcular('entrada');
@@ -361,6 +406,7 @@ export function criarTabuleiro(svg, cb = {}) {
   function apertar(p, v) {
     if (!!p.estado.fechada === v) return;
     p.estado.fechada = v;
+    delete p.estado.tq;
     som.chave(v);
     recalcular('entrada');
   }
@@ -484,7 +530,7 @@ export function criarTabuleiro(svg, cb = {}) {
 
   // Cancela qualquer gesto em andamento e esquece todos os dedos.
   function abortarTudo() {
-    if (gesto?.tipo === 'peca') { const p = peca(gesto.id); if (p?.tipo === 'botao') apertar(p, false); }
+    if (gesto?.tipo === 'peca') { const p = peca(gesto.id); if (p && MODELOS[p.tipo].momentaneo) apertar(p, false); }
     gesto = null;
     pinca = null;
     ponteiros.clear();
@@ -500,7 +546,7 @@ export function criarTabuleiro(svg, cb = {}) {
     try { svg.setPointerCapture(e.pointerId); } catch { /* ponteiro sintético */ }
     ponteiros.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (ponteiros.size === 2) {
-      if (gesto?.tipo === 'peca') { const p = peca(gesto.id); if (p?.tipo === 'botao') apertar(p, false); }
+      if (gesto?.tipo === 'peca') { const p = peca(gesto.id); if (p && MODELOS[p.tipo].momentaneo) apertar(p, false); }
       gesto = null;
       limparElastico();
       const [a, b] = [...ponteiros.values()];
@@ -519,7 +565,7 @@ export function criarTabuleiro(svg, cb = {}) {
 
     const pegarPeca = (p) => {
       gesto = { ...base, tipo: 'peca', id: p.id, px: p.x, py: p.y };
-      if (p.tipo === 'botao' && !p.estado.queimado) apertar(p, true);
+      if (MODELOS[p.tipo].momentaneo && !p.estado.queimado) apertar(p, true);
     };
     const entrada = entradaSob(e.clientX, e.clientY);
     if (entrada) { pegarPeca(entrada); return; }
@@ -572,7 +618,7 @@ export function criarTabuleiro(svg, cb = {}) {
         p.x = Math.round((g.px + dx / st.vista.k) / 10) * 10;
         p.y = Math.round((g.py + dy / st.vista.k) / 10) * 10;
         geometria();
-      } else if (p?.tipo !== 'botao') {
+      } else if (!p || !MODELOS[p.tipo].momentaneo) {
         gesto = { tipo: 'pan', x0: e.clientX, y0: e.clientY, moveu: true, vx: st.vista.x, vy: st.vista.y };
       }
     } else if (g.tipo === 'pan') {
@@ -619,7 +665,7 @@ export function criarTabuleiro(svg, cb = {}) {
       case 'peca': {
         const p = peca(g.id);
         if (!p) break;
-        if (p.tipo === 'botao') apertar(p, false);
+        if (MODELOS[p.tipo].momentaneo) apertar(p, false);
         if (g.moveu) { if (g.registrou) recalcular('mover'); break; }
         if (!cancelado) tocarPeca(p);
         break;
@@ -659,9 +705,17 @@ export function criarTabuleiro(svg, cb = {}) {
   // ---------- animação: corrente andando nos fios e hélices girando ----------
   st.fluxo = new Map();
   let tAnt = 0;
+  let acumulado = 0;
   function quadro(t) {
     const dt = Math.min(0.05, (t - tAnt) / 1000 || 0);
     tAnt = t;
+    // relógio da simulação: só anda quando há peça que depende do tempo (capacitor, botão que quica)
+    if (svg.isConnected && svg.clientWidth && !st.pausado && st.circ && !gestoMexeNoCircuito() && temTempo(st.circ)) {
+      acumulado += dt;
+      let n = 0;
+      while (acumulado >= DT && n < 2) { acumulado -= DT; n++; recalcular('tempo', true); }
+      if (acumulado > DT * 2) acumulado = 0;
+    }
     if (svg.isConnected && svg.clientWidth) {
       if (!poucoMovimento) {
         for (const [id, e] of elFio) {
@@ -688,11 +742,16 @@ export function criarTabuleiro(svg, cb = {}) {
   }
   requestAnimationFrame(quadro);
 
+  // arrastar peça na bancada mexe na geometria: o relógio espera o gesto acabar
+  function gestoMexeNoCircuito() { return gesto?.tipo === 'peca' && gesto.moveu && st.livre; }
+
   // ---------- API ----------
   return {
     carregar(circ, { livre = false, foco = [], viraveis = [], mostrarPico = false } = {}) {
       st.viraveis = new Set(viraveis);
       st.passo = null;
+      st.pausado = false;
+      acumulado = 0;
       st.mostrarPico = mostrarPico;
       for (const t of st.queimas.values()) clearTimeout(t);
       st.queimas.clear();
@@ -729,15 +788,18 @@ export function criarTabuleiro(svg, cb = {}) {
       recalcular('entrada');
     },
     silenciar() { continuo('motor', false); continuo('buzzer', false); continuo('zumbido', false); },
+    // Para o relógio da simulação (tela de vitória, volta ao mapa). carregar() e reiniciar() soltam de novo.
+    pausar() { st.pausado = true; this.silenciar(); },
+    tempo: () => st.circ?.t ?? 0,
     abortarGestos: abortarTudo,
     // Volta tudo ao repouso (entradas soltas, relés desarmados) sem mexer nos fios. Usado antes de um teste em sequência.
     reiniciar() {
       for (const p of st.circ.pecas) {
-        delete p.estado.ativo; delete p.estado.oscila; delete p.estado.iAnt;
         const tipo = MODELOS[p.tipo].entrada;
-        if (tipo === 'bool') p.estado.fechada = false;
-        else if (tipo === 'ab') p.estado.pos = 'a';
+        p.estado = tipo === 'bool' ? { fechada: false } : tipo === 'ab' ? { pos: 'a' } : {};
       }
+      st.circ.t = 0;
+      st.pausado = false;
       recalcular('carga');
     },
     fioSelecionado: () => st.selFio,
@@ -802,6 +864,12 @@ export function criarTabuleiro(svg, cb = {}) {
       if (p.tipo === 'fonte') p.props.v = (p.props.v ?? 5) === 5 ? 12 : 5;
       else if (['lampada', 'motor', 'rele'].includes(p.tipo)) { p.props.vn = (p.props.vn ?? 5) === 5 ? 12 : 5; p.estado.queimado = false; }
       else if (p.tipo === 'botao') p.props.nf = !p.props.nf;
+      else if (p.tipo === 'capacitor') {
+        const ordem = [10, 47, 100, 470, 1000];
+        p.props.c = ordem[(ordem.indexOf(p.props.c ?? 100) + 1) % ordem.length];
+        delete p.estado.vc;
+      }
+      else if (p.tipo === 'inversor') { p.props.schmitt = !p.props.schmitt; delete p.estado.y; }
       else if (p.tipo === 'porta') {
         const ordem = ['e', 'ou', 'nand', 'nor', 'xor'];
         p.props.tipo = ordem[(ordem.indexOf(p.props.tipo ?? 'e') + 1) % ordem.length];

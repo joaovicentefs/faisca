@@ -1,7 +1,7 @@
 # Faísca
 
 Jogo web em português que ensina eletrônica ligando fios com o dedo, do liga/desliga até o ESP32.
-Estado atual: capítulos 1 (liga/desliga e lógica com chaves, 18 fases), 2 (relés, 15), 3 (diodos, transistores e MOSFETs, 15) e 4 (portas lógicas, 15), modo Bancada, som e PWA.
+Estado atual: capítulos 1 (liga/desliga e lógica com chaves, 18 fases), 2 (relés, 15), 3 (diodos, transistores e MOSFETs, 15), 4 (portas lógicas, 15) e 5 (memória, tempo e sinais, 15), modo Bancada, som e PWA que funciona sem internet.
 
 **Jogar:** https://joaovicentefs.github.io/faisca/
 
@@ -36,7 +36,12 @@ roda o verificador das fases e, se passar, publica. Abra https://joaovicentefs.g
 - **iPhone (Safari):** abra o endereço, toque em Compartilhar e depois em "Adicionar à Tela de Início".
 - **Android (Chrome):** abra o endereço, toque no menu de três pontos e depois em "Instalar app".
 
-Depois da primeira visita o jogo funciona sem internet. No iPhone, o som respeita a chave de silencioso.
+O jogo funciona sem internet, inclusive no iPhone: nada é carregado de outros sites (fontes, sons e desenhos vão junto) e o service worker guarda todos os arquivos no aparelho.
+
+- Abra o jogo uma vez com internet e espere aparecer, no fim da tela inicial, "Jogo guardado neste aparelho: funciona sem internet".
+- No iPhone, o app da Tela de Início tem armazenamento separado do Safari: depois de adicionar, abra **o app** uma vez com internet. O progresso também é separado.
+- Versão nova: ao abrir com internet, o jogo baixa a atualização em segundo plano e recarrega sozinho na tela inicial.
+- No iPhone, o som respeita a chave de silencioso.
 Com internet o app sempre busca a versão mais nova; sem internet usa a cópia guardada. A versão em uso aparece no rodapé da tela inicial.
 
 ## Como o projeto está organizado
@@ -67,7 +72,7 @@ Para uma peça nova: modelo elétrico em `src/motor/modelos.js` (com as primitiv
 
 ## O que ainda não existe
 
-Capítulos 5 a 7 (memória e tempo, ESP32) e a trilha de peças de bancada.
+Capítulos 6 e 7 (ESP32) e a trilha de peças de bancada.
 O motor já simula peças com estado (relé), fases em sequência (selo) e o pico de bobina sem diodo.
 Transistor entra como mais um modelo com estado, capacitor pede passo de tempo, e o painel de regras
 do ESP32 é uma tela nova sobre o mesmo tabuleiro.

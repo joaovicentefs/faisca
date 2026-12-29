@@ -43,6 +43,46 @@ const FORMA_PORTA = {
 export const NOME_PORTA = { e: 'E', ou: 'OU', nand: 'NÃO-E', nor: 'NÃO-OU', xor: 'XOR' };
 
 const CORPOS = {
+  capacitor: (p) => `
+    <path d="M0 -44V-30M0 44V30" ${PERNA}/>
+    <rect x="-20" y="-31" width="40" height="62" rx="7" ${SOMBRA} transform="translate(3 5)"/>
+    <rect class="capa" x="-20" y="-31" width="40" height="62" rx="7" fill="#1e3a5f" stroke="#0c1a2c" stroke-width="2"/>
+    <rect class="carga" x="-18" y="29" width="36" height="0" fill="#ffcf3f" opacity=".6"/>
+    <rect x="-19" y="15" width="38" height="14" rx="3" fill="#cfd6dd"/>
+    <path d="M-12 22h6M-3 22h6M6 22h6" stroke="#1e3a5f" stroke-width="2.4" stroke-linecap="round"/>
+    <rect x="-20" y="-31" width="40" height="7" rx="3.5" fill="#9aa3ad" stroke="#0c1a2c" stroke-width="1"/>
+    <text x="0" y="-8" text-anchor="middle" class="t-cap">${p.props?.c ?? 100}</text>
+    <text x="0" y="5" text-anchor="middle" class="t-cap">µF</text>`,
+
+  ldr: () => `
+    <path d="M-44 0H-18M44 0H18" ${PERNA}/>
+    <circle r="20" ${SOMBRA} transform="translate(3 5)"/>
+    <circle r="20" fill="#e9dcc0" stroke="#7d6a45" stroke-width="2"/>
+    <path d="M-12 -9H10V-3H-10V3H10V9H-12" fill="none" stroke="#c9442f" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>
+    <circle class="tampa" r="20" fill="#07110e" opacity="0"/>
+    <g class="sol" transform="translate(24 -24)"><circle r="6" fill="#ffcf3f"/>
+      <path d="M0 -11V-9M0 9V11M-11 0H-9M9 0H11M-8 -8l1.5 1.5M6.5 6.5L8 8M-8 8l1.5-1.5M6.5-6.5L8-8" stroke="#ffcf3f" stroke-width="2" stroke-linecap="round"/></g>
+    <path class="lua" display="none" transform="translate(24 -24)" d="M3 -9A9 9 0 1 0 9 3A7 7 0 0 1 3 -9Z" fill="#cfd6dd"/>`,
+
+  botao01: () => `
+    <path d="M0 30V20" ${PERNA}/>
+    <rect x="-26" y="-26" width="52" height="48" rx="11" ${SOMBRA} transform="translate(3 5)"/>
+    <rect x="-26" y="-26" width="52" height="48" rx="11" fill="url(#g-fonte)" stroke="#12161b" stroke-width="2"/>
+    <circle cx="0" cy="-10" r="12" fill="#0e1114"/>
+    <g transform="translate(0 -10)"><circle class="tampa" r="10" fill="#35c46b" stroke="#1c7a3d" stroke-width="1.5"/></g>
+    <text class="t-bit" x="0" y="18" text-anchor="middle">0</text>`,
+
+  flipflop: () => `
+    <path d="M-20 -44V-30M20 -44V-30M-20 44V30M20 44V30" ${PERNA}/>
+    <rect x="-36" y="-30" width="72" height="60" rx="8" ${SOMBRA} transform="translate(3 5)"/>
+    <rect class="forma" x="-36" y="-30" width="72" height="60" rx="8" fill="${PAPEL}" stroke="${TINTA}" stroke-width="2.5"/>
+    <path d="M13 -29L20 -20L27 -29" fill="none" stroke="${TINTA}" stroke-width="2.2" stroke-linejoin="round"/>
+    <text x="-22" y="-15" text-anchor="middle" class="t-ff">D</text>
+    <text x="-22" y="24" text-anchor="middle" class="t-ff">Q</text>
+    <text x="22" y="24" text-anchor="middle" class="t-ff">Q</text><path d="M17 12H27" stroke="${TINTA}" stroke-width="1.8" stroke-linecap="round"/>
+    <rect x="-10" y="-12" width="20" height="22" rx="4" fill="${TINTA}"/>
+    <text class="t-bit" x="0" y="5" text-anchor="middle">0</text>`,
+
   chave01: () => `
     <path d="M0 30V20" ${PERNA}/>
     <rect x="-26" y="-26" width="52" height="48" rx="11" ${SOMBRA} transform="translate(3 5)"/>
@@ -64,12 +104,14 @@ const CORPOS = {
     <path d="M-9 1q3-7 11-8" stroke="#fff" stroke-opacity=".45" stroke-width="2.5" fill="none" stroke-linecap="round"/>`;
   },
 
-  inversor: () => `
+  inversor: (p) => `
     <path d="M0 -40V-24M0 40V30" ${PERNA}/>
     <path d="M-26 -24H26L0 18Z" ${SOMBRA} transform="translate(3 5)"/>
     <path class="forma" d="M-26 -24H26L0 18Z" fill="${PAPEL}" stroke="${TINTA}" stroke-width="2.5" stroke-linejoin="round"/>
     <circle class="forma" cx="0" cy="24" r="5.5" fill="${PAPEL}" stroke="${TINTA}" stroke-width="2.5"/>
-    <text x="0" y="-8" text-anchor="middle" class="t-porta longo">NÃO</text>`,
+    ${p.props?.schmitt
+      ? `<path d="M-11 -7H1V-17H11M-5 -7V-17H1" fill="none" stroke="${TINTA}" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>`
+      : '<text x="0" y="-8" text-anchor="middle" class="t-porta longo">NÃO</text>'}`,
 
   porta: (p) => {
     const t = p.props?.tipo ?? 'e';
@@ -154,7 +196,8 @@ const CORPOS = {
     <g class="tampa">
       <circle r="18" fill="${p.props?.nf ? '#e23b3b' : '#35c46b'}" stroke="${p.props?.nf ? '#8f1d17' : '#1c7a3d'}" stroke-width="2"/>
       <path d="M-10 -7q4-7 12-7" stroke="#fff" stroke-opacity=".5" stroke-width="3" fill="none" stroke-linecap="round"/>
-    </g>`,
+    </g>
+    ${p.props?.quica ? '<path d="M-15 -33l5 -6 5 6 5 -6 5 6 5 -6 5 6" fill="none" stroke="#ffcf3f" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>' : ''}`,
 
   motor: () => `
     <path d="M-20 52V44Q-20 36-10 34M20 52V44Q20 36 10 34" ${PERNA}/>
@@ -226,7 +269,7 @@ const CORPOS = {
     <path class="canal" d="M0 -14V14" stroke="#ffcf3f" stroke-width="5" stroke-linecap="round" opacity="0"/>
     <path d="M-16 0H-5" stroke="#9aa3ad" stroke-width="3" stroke-linecap="round"/>
     <text x="12" y="4" text-anchor="middle" class="t-chip">NPN</text>
-    <path class="rachadura" d="M-8 -12l7 8-6 5 8 9" stroke="#ff5148" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`,
+    <path class="rachadura" display="none" d="M-8 -12l7 8-6 5 8 9" stroke="#ff5148" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`,
 
   mosfet: () => `
     <path d="M0 -40V-20M-40 0H-24M0 40V20" ${PERNA}/>
@@ -268,6 +311,7 @@ export function rotuloDaPeca(peca) {
   if (!texto && peca.tipo === 'botao' && peca.props?.nf) texto = 'NF';
   if (!texto) return null;
   if (peca.tipo === 'ledlog') return { texto, x: 0, y: 46, ancora: 'middle' };
+  if (peca.tipo === 'ldr' && texto) return (peca.rot ?? 0) % 180 === 0 ? { texto, x: 0, y: 40, ancora: 'middle' } : { texto, x: 30, y: 14, ancora: 'start' };
   const emLinha = ['resistor', 'chave', 'botao'].includes(peca.tipo);
   if (peca.tipo === 'trilha') return { texto, x: 0, y: (peca.props?.terra ? 26 : -17), ancora: 'middle', mono: true };
   if (emLinha) {
@@ -286,6 +330,30 @@ export function atualizarPeca(el, peca, obs) {
     case 'fonte':
       el.classList.toggle('desarmada', !!obs?.desarmada);
       break;
+    case 'capacitor': {
+      const h = 58 * (obs?.carga ?? 0);
+      const r = q('.carga');
+      r.setAttribute('y', (29 - h).toFixed(1));
+      r.setAttribute('height', h.toFixed(1));
+      el.classList.toggle('invertido', obs?.falha === 'invertido');
+      break;
+    }
+    case 'ldr':
+      el.classList.toggle('escuro', !!peca.estado?.fechada);
+      break;
+    case 'botao01': {
+      const um = !!peca.estado?.fechada;
+      el.classList.toggle('um', um);
+      q('.tampa').setAttribute('transform', um ? 'scale(.82)' : '');
+      q('.t-bit').textContent = um ? '1' : '0';
+      break;
+    }
+    case 'flipflop': {
+      const um = !!peca.estado?.q;
+      el.classList.toggle('um', um);
+      q('.t-bit').textContent = um ? '1' : '0';
+      break;
+    }
     case 'chave01': {
       const um = !!peca.estado?.fechada;
       el.classList.toggle('um', um);

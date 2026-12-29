@@ -38,10 +38,15 @@ jobs:
       - name: Montar o site (só os arquivos do jogo)
         run: |
           mkdir _site
-          cp -r index.html manifest.webmanifest sw.js css src fonts icons _site/
-          # cada publicação ganha uma versão de cache própria, para os aparelhos baixarem o jogo novo
-          sed -i "s/const VERSAO = '[^']*'/const VERSAO = 'faisca-${GITHUB_SHA::7}'/" _site/sw.js
-          grep "const VERSAO" _site/sw.js
+          cp -r index.html manifest.webmanifest sw.js offline.json css src fonts icons _site/
+          # cada publicação ganha uma versão própria, para os aparelhos baixarem o jogo novo
+          sed -i "s/\"versao\": \"[^\"]*\"/\"versao\": \"faisca-${GITHUB_SHA::7}\"/" _site/offline.json
+          sed -i "s/name=\"faisca-versao\" content=\"[^\"]*\"/name=\"faisca-versao\" content=\"faisca-${GITHUB_SHA::7}\"/" _site/index.html
+          grep '"versao"' _site/offline.json
+          grep -o 'name="faisca-versao" content="[^"]*"' _site/index.html
+          # as duas marcas têm de ser iguais: é assim que a página sabe que está na mesma versão do jogo guardado
+          grep -q "\"versao\": \"faisca-${GITHUB_SHA::7}\"" _site/offline.json
+          grep -q "name=\"faisca-versao\" content=\"faisca-${GITHUB_SHA::7}\"" _site/index.html
           # a versão aparece no rodapé da tela inicial, para saber qual está rodando no aparelho
           sed -i "s|<span id=\"versao\">local</span>|<span id=\"versao\">$(date -u +%d/%m) ${GITHUB_SHA::7}</span>|" _site/index.html
           grep -o 'id="versao">[^<]*' _site/index.html

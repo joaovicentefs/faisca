@@ -1,6 +1,6 @@
 // Validação de fase por cenários, como uma tabela-verdade ao vivo:
 // para cada linha, ajusta as entradas, simula e compara as saídas esperadas.
-import { assentar } from './sim.js';
+import { assentar, avancar, DT } from './sim.js';
 import { definirEntrada, lerEntrada, pinosDe } from './modelos.js';
 
 export function clonar(circ) {
@@ -53,7 +53,10 @@ export function aplicarPassos(circ, passos) {
 // Uma saída confere com o esperado? ('horario' e 'anti' olham o sentido do motor.)
 export function confere(obs, esperado) {
   if (esperado === 'horario' || esperado === 'anti') return obs?.sentido === esperado;
-  return obs?.nivel === esperado;
+  if (esperado === 'pisca') return !!obs?.pisca;
+  if (esperado === 'vivo') return !!obs?.nivel && obs.nivel !== 'off';   // aceso ou fraco: ainda tem luz
+  // quem está piscando não vale como "aceso" nem como "apagado", mesmo que o instante da medida coincida
+  return obs?.nivel === esperado && !obs?.pisca;
 }
 
 // Cópia do circuito como se tivesse acabado de ser montado: peças novas, relés soltos, entradas em repouso.
@@ -80,7 +83,9 @@ export function falhasQueValem(falhas, fase) {
 
 function medir(c, teste, fase) {
   for (const p of c.pecas) if (teste.quando && p.id in teste.quando) definirEntrada(p, teste.quando[p.id]);
-  const r = assentar(c);
+  let r = assentar(c);
+  // passo com espera: o relógio anda "aguarde" segundos antes de conferir as saídas
+  if (teste.aguarde) for (let n = Math.round(teste.aguarde / DT); n > 0; n--) r = avancar(c);
   r.falhas = falhasQueValem(r.falhas, fase);
   const obtido = {};
   let ok = r.falhas.length === 0;
@@ -108,7 +113,9 @@ const MODELOS_ENTRADA_AB = new Set(['comutadora']);
 
 // Avalia a fase. Tabela comum: cada linha parte do circuito em repouso, e vale a tabela que mais combina.
 // Sequência: os passos rodam em ordem no mesmo circuito, porque relés guardam estado.
-export function avaliar(fase, circ) {
+export function avaliar(fase, circ, { leve = false } = {}) {
+  // leve: só diz qual é a tabela, sem simular (usado a cada quadro nas fases com relógio)
+  if (fase.sequencia && leve) return { indice: 0, tabela: fase.sequencia, sequencial: true };
   if (fase.sequencia) {
     const c = emRepouso(circ, fase);
     assentar(c);

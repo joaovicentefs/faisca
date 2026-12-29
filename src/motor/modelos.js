@@ -9,6 +9,7 @@
 
 export const VF_LED = { vermelho: 2.0, amarelo: 2.0, verde: 2.1, azul: 3.0, branco: 3.0 };
 
+export const DT = 0.05;       // passo de tempo da simulação: 50 ms por tique
 const G_CONTATO = 20;        // contato fechado: 0,05 Ω
 const I_LED_MAX = 0.03;      // acima de 30 mA o LED queima
 const I_LED_ACESO = 0.003;   // a partir de 3 mA o brilho é útil
@@ -95,9 +96,42 @@ export const MODELOS = {
     nome: 'Botão',
     pinos: ['a', 'b'],
     entrada: 'bool',
+    momentaneo: true,
+    temporal: (p) => !!p.props?.quica,
     // estado.fechada = apertado. Botão NF (props.nf) conduz solto e abre quando apertado.
-    elementos: (p) => (!!p.estado?.fechada !== !!p.props?.nf ? [{ t: 'R', a: 'a', b: 'b', g: G_CONTATO }] : []),
+    // Botão que quica (props.quica): ao apertar, o contato fecha, abre e fecha de novo (estado.tq conta os tiques).
+    elementos: (p) => {
+      const quicando = p.props?.quica && p.estado?.fechada && (p.estado?.tq ?? 0) === 1;
+      return !!p.estado?.fechada !== !!p.props?.nf && !quicando ? [{ t: 'R', a: 'a', b: 'b', g: G_CONTATO }] : [];
+    },
     observar: (p, V, I) => ({ i: I[0] ?? 0, nivel: p.estado?.fechada ? 'on' : 'off' }),
+    aoTique: (p) => (p.props?.quica ? { tq: p.estado?.fechada ? (p.estado.tq ?? 0) + 1 : undefined } : null),
+  },
+
+  capacitor: {
+    nome: 'Capacitor',
+    pinos: ['a', 'b'],
+    temporal: () => true,
+    // Modelo companheiro (Euler implícito): condutância C/dt em paralelo com uma fonte de corrente
+    // que lembra a tensão do tique anterior (estado.vc). O pino "a" é o positivo.
+    elementos: (p) => {
+      const g = ((p.props?.c ?? 100) * 1e-6) / DT;
+      return [{ t: 'R', a: 'a', b: 'b', g }, { t: 'I', a: 'a', b: 'b', i: -g * (p.estado?.vc ?? 0) }];
+    },
+    observar: (p, V) => {
+      const v = V.a - V.b;
+      return { v, carga: Math.max(0, Math.min(1, v / 5)), nivel: v > 0.5 ? 'on' : 'off', falha: v < -1 ? 'invertido' : null };
+    },
+    aoTique: (p, obs) => ({ vc: obs.v }),
+  },
+
+  ldr: {
+    nome: 'Sensor de luz (LDR)',
+    pinos: ['a', 'b'],
+    entrada: 'bool',
+    // estado.fechada = sensor tampado (escuro). No claro o LDR conduz bem; no escuro quase nada.
+    elementos: (p) => [{ t: 'R', a: 'a', b: 'b', g: 1 / (p.estado?.fechada ? 200000 : 1000) }],
+    observar: (p, V, I) => ({ i: I[0] ?? 0, nivel: p.estado?.fechada ? 'off' : 'on' }),
   },
 
   comutadora: {
@@ -224,6 +258,37 @@ export const MODELOS = {
     observar: (p, V, I) => ({ i: I[0] ?? 0, nivel: p.estado?.fechada ? 'on' : 'off', falha: sobrecarga(I) }),
   },
 
+  botao01: {
+    nome: 'Botão 0/1',
+    pinos: ['y'],
+    entrada: 'bool',
+    momentaneo: true,
+    elementos: (p) => saidaLogica(p.estado?.fechada),
+    observar: (p, V, I) => ({ i: I[0] ?? 0, nivel: p.estado?.fechada ? 'on' : 'off', falha: sobrecarga(I) }),
+  },
+
+  flipflop: {
+    nome: 'Flip-flop D',
+    pinos: ['d', 'ck', 'q', 'nq'],
+    // Guarda um bit: na subida do relógio (CK), copia o que está em D para a saída Q. A outra saída é Q invertida.
+    elementos: (p) => [
+      { t: 'V', p: 'q', n: '#', v: p.estado?.q ? 5 : 0, r: 50, imax: 1 },
+      { t: 'V', p: 'nq', n: '#', v: p.estado?.q ? 0 : 5, r: 50, imax: 1 },
+    ],
+    observar: (p, V, I, viv) => ({
+      // o relógio tem dois limiares (sobe em 2,5 V, só desce em 1,5 V) para um sinal lento não contar duas vezes
+      d: !!viv?.d && V.d > V_LOGICO, ck: !!viv?.ck && V.ck > (p.estado?.ckAnt ? 1.5 : V_LOGICO), nivel: p.estado?.q ? 'on' : 'off',
+      falha: Math.max(Math.abs(I[0] ?? 0), Math.abs(I[1] ?? 0)) > I_LOGICA_MAX ? 'sobrecarga' : null,
+    }),
+    evoluir: (p, obs) => {
+      // ao ligar, só anota como o relógio está: subida de verdade é a que acontece depois
+      if (p.estado?.ckAnt === undefined) return { ckAnt: obs.ck };
+      if (obs.ck && !p.estado?.ckAnt) return { ckAnt: true, q: obs.d };
+      if (!obs.ck && p.estado?.ckAnt) return { ckAnt: false };
+      return null;
+    },
+  },
+
   ledlog: {
     nome: 'Luz',
     pinos: ['a'],
@@ -237,9 +302,12 @@ export const MODELOS = {
     nome: 'Porta NÃO',
     pinos: ['a', 'y'],
     elementos: (p) => saidaLogica(p.estado?.y),
+    umPorVez: true,
     observar: (p, V, I, viv) => {
       const solta = !viv?.a;
-      return { i: I[0] ?? 0, soltas: solta ? ['a'] : [], alvo: !solta && !(V.a > V_LOGICO), nivel: p.estado?.y ? 'on' : 'off', falha: sobrecarga(I) };
+      // Schmitt (props.schmitt): dois limiares. A entrada só "vira 1" acima de 3,3 V e só "volta a 0" abaixo de 1,7 V.
+      const alto = p.props?.schmitt ? V.a > (p.estado?.y ? 3.3 : 1.7) : V.a > V_LOGICO;
+      return { i: I[0] ?? 0, soltas: solta ? ['a'] : [], alvo: !solta && !alto, nivel: p.estado?.y ? 'on' : 'off', falha: sobrecarga(I) };
     },
     evoluir: evoluirLogica,
   },
@@ -247,6 +315,7 @@ export const MODELOS = {
   porta: {
     nome: 'Porta lógica',
     pinos: ['a', 'b', 'y'],
+    umPorVez: true,
     elementos: (p) => saidaLogica(p.estado?.y),
     observar: (p, V, I, viv) => {
       const soltas = ['a', 'b'].filter((pino) => !viv?.[pino]);
