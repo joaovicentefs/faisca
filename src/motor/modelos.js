@@ -14,6 +14,21 @@ const I_LED_MAX = 0.03;      // acima de 30 mA o LED queima
 const I_LED_ACESO = 0.003;   // a partir de 3 mA o brilho é útil
 const I_LED_FRACO = 0.0001;
 
+// Blocos lógicos: já vêm alimentados por dentro (como um chip com +5 V e GND ligados).
+// Entrada não consome corrente; saída é uma fonte fraca de 0 V ou 5 V referida ao terra da placa.
+export const LOGICA = {
+  e: (a, b) => a && b,
+  ou: (a, b) => a || b,
+  nand: (a, b) => !(a && b),
+  nor: (a, b) => !(a || b),
+  xor: (a, b) => a !== b,
+};
+const V_LOGICO = 2.5;       // acima disso a entrada lê 1
+const I_LOGICA_MAX = 0.02;  // saída lógica aguenta sinal, não carga
+const saidaLogica = (alto) => [{ t: 'V', p: 'y', n: '#', v: alto ? 5 : 0, r: 50, imax: 1 }];
+const sobrecarga = (I) => (Math.abs(I[0] ?? 0) > I_LOGICA_MAX ? 'sobrecarga' : null);
+const evoluirLogica = (p, obs) => (obs.alvo !== !!p.estado?.y ? { y: obs.alvo } : null);
+
 export const MODELOS = {
   fonte: {
     nome: 'Fonte 5 V',
@@ -199,6 +214,47 @@ export const MODELOS = {
       const on = obs.solto ? !!p.estado?.on : (p.estado?.on ? obs.vgs > 1.5 : obs.vgs >= 2.5);
       return on !== !!p.estado?.on ? { on } : null;
     },
+  },
+
+  chave01: {
+    nome: 'Chave 0/1',
+    pinos: ['y'],
+    entrada: 'bool',
+    elementos: (p) => saidaLogica(p.estado?.fechada),
+    observar: (p, V, I) => ({ i: I[0] ?? 0, nivel: p.estado?.fechada ? 'on' : 'off', falha: sobrecarga(I) }),
+  },
+
+  ledlog: {
+    nome: 'Luz',
+    pinos: ['a'],
+    saida: true,
+    // LED indicador com resistor e GND já embutidos: acende com nível 1.
+    elementos: () => [{ t: 'R', a: 'a', b: '#', g: 1 / 1000 }],
+    observar: (p, V, I) => ({ i: I[0] ?? 0, nivel: V.a > V_LOGICO ? 'on' : 'off' }),
+  },
+
+  inversor: {
+    nome: 'Porta NÃO',
+    pinos: ['a', 'y'],
+    elementos: (p) => saidaLogica(p.estado?.y),
+    observar: (p, V, I, viv) => {
+      const solta = !viv?.a;
+      return { i: I[0] ?? 0, soltas: solta ? ['a'] : [], alvo: !solta && !(V.a > V_LOGICO), nivel: p.estado?.y ? 'on' : 'off', falha: sobrecarga(I) };
+    },
+    evoluir: evoluirLogica,
+  },
+
+  porta: {
+    nome: 'Porta lógica',
+    pinos: ['a', 'b', 'y'],
+    elementos: (p) => saidaLogica(p.estado?.y),
+    observar: (p, V, I, viv) => {
+      const soltas = ['a', 'b'].filter((pino) => !viv?.[pino]);
+      // Entrada solta não é 0 nem 1: a porta não responde. Só vira falha se a outra entrada já está ligada.
+      const alvo = soltas.length ? false : !!LOGICA[p.props?.tipo ?? 'e'](V.a > V_LOGICO, V.b > V_LOGICO);
+      return { i: I[0] ?? 0, soltas, alvo, nivel: p.estado?.y ? 'on' : 'off', falha: sobrecarga(I) ?? (soltas.length === 1 ? 'solta' : null) };
+    },
+    evoluir: evoluirLogica,
   },
 
   trilha: {

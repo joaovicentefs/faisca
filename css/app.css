@@ -366,3 +366,33 @@ ol, ul { padding: 0; list-style: none; }
 .p-npn.queimado .capa { fill: #4a2a22; }
 .p-mosfet.solto .canal { animation: pisca .16s steps(2) infinite; }
 .p-trilha.desarmada rect { animation: pisca .3s steps(2) infinite; }
+
+/* capítulo 4: blocos lógicos e tabela-verdade viva */
+.t-porta { font: 700 16px var(--f-texto); fill: #16302b; }
+.t-porta.longo { font-size: 10.5px; letter-spacing: -.01em; }
+.um > .corpo .forma { fill: var(--faisca); }
+.t-bit { font: 700 17px var(--f-mono); fill: #8ba59e; }
+.p-chave01.um .t-bit { fill: var(--faisca); }
+.p-chave01.um .trilho { fill: #1f7a45; }
+.t-duvida { font: 700 15px var(--f-texto); fill: #fff; stroke: var(--erro); stroke-width: 4px; paint-order: stroke; display: none; }
+.falta-a .d-a, .falta-b .d-b { display: inline; }
+.sobrecarga > .corpo .forma { animation: pisca .3s steps(2) infinite; }
+.tv { flex: 1; min-width: 0; display: flex; gap: 10px; }
+.tv-bloco { flex: 1; min-width: 0; display: grid; gap: 3px; align-content: start; }
+.tv-cab, .teste.tvl { display: grid; grid-template-columns: 18px repeat(var(--ne), minmax(0, 1fr)) 2px repeat(var(--ns), minmax(0, 1fr)); gap: 4px; align-items: center; text-align: center; padding: 0 8px; }
+.tv-cab { font: 600 11px var(--f-texto); color: var(--suave); }
+.tv-cab b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.tv-cab b.s { color: var(--claro); }
+.tv-cab i, .tvl i { align-self: stretch; background: rgba(255, 255, 255, .22); border-radius: 1px; }
+.teste.tvl { max-width: none; min-height: 30px; border-radius: 9px; font: 700 15px var(--f-mono); font-variant-numeric: tabular-nums; }
+.teste.tvl b { font-weight: 700; }
+.teste.tvl b.s { color: var(--suave); }
+.teste.tvl b.s.v1 { color: var(--faisca); }
+.teste.tvl .marca { width: 18px; height: 18px; }
+.teste.tvl.ok .marca::after { left: 4.5px; top: 1px; width: 4px; height: 8px; border-width: 0 2.2px 2.2px 0; }
+.teste.tvl.erro .marca::after { font-size: 13px; }
+@media not ((orientation: landscape) and (max-height: 540px)) {
+  .rodape-fase.larga { grid-template-areas: "cab botao" "testes testes"; align-items: center; }
+  .rodape-fase.larga #btn-testar { min-height: 40px; padding: 6px 18px; font-size: 16px; }
+  .rodape-fase.larga .testes-cab { justify-content: flex-start; gap: 12px; }
+}

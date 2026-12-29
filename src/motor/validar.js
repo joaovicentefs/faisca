@@ -25,7 +25,7 @@ export function circuitoDaFase(fase) {
   return {
     pecas: fase.pecas.map((p) => ({
       id: p.id, tipo: p.tipo, x: p.x, y: p.y, rot: p.rot ?? 0,
-      rotulo: p.rotulo, props: { ...p.props }, estado: { ...p.estado },
+      rotulo: p.rotulo, sigla: p.sigla, props: { ...p.props }, estado: { ...p.estado },
     })),
     fios: (fase.fios ?? []).map((f) => ({ id: 'f' + ++n, de: f.de, para: f.para, fixo: !!f.fixo })),
   };
@@ -60,10 +60,8 @@ export function confere(obs, esperado) {
 export function emRepouso(circ, fase) {
   const c = clonar(circ);
   for (const p of c.pecas) {
-    delete p.estado.queimado;
-    delete p.estado.ativo;
-    delete p.estado.oscila;
-    delete p.estado.iAnt;
+    // repouso: sobra só a posição das entradas; relés, transistores, portas e memórias voltam ao zero
+    p.estado = Object.fromEntries(Object.entries(p.estado ?? {}).filter(([k]) => k === 'fechada' || k === 'pos'));
     if (fase?.sequencia && (fase.entradas ?? []).includes(p.id)) {
       definirEntrada(p, fase.pecas.find((q) => q.id === p.id)?.estado?.pos === 'b' ? 'b' : false);
     }

@@ -35,7 +35,58 @@ export const DEFS = `
 const SOMBRA = 'fill="#06201c" opacity=".38"';
 const PERNA = 'stroke="#c9ced5" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"';
 
+const PAPEL = '#f4eedd', TINTA = '#16302b';
+const FORMA_PORTA = {
+  e: 'M-30 -24H30V0A30 26 0 0 1 -30 0Z',
+  ou: 'M-30 -27Q0 -13 30 -27V-2Q30 18 0 28Q-30 18 -30 -2Z',
+};
+export const NOME_PORTA = { e: 'E', ou: 'OU', nand: 'NÃO-E', nor: 'NÃO-OU', xor: 'XOR' };
+
 const CORPOS = {
+  chave01: () => `
+    <path d="M0 30V20" ${PERNA}/>
+    <rect x="-26" y="-26" width="52" height="48" rx="11" ${SOMBRA} transform="translate(3 5)"/>
+    <rect x="-26" y="-26" width="52" height="48" rx="11" fill="url(#g-fonte)" stroke="#12161b" stroke-width="2"/>
+    <rect class="trilho" x="-17" y="-20" width="34" height="16" rx="8" fill="#0e1114" stroke="#5b626c" stroke-width="1.2"/>
+    <circle class="pino01" cx="-9" cy="-12" r="6.5" fill="url(#g-metal)" stroke="#5b626c"/>
+    <text class="t-bit" x="0" y="17" text-anchor="middle">0</text>`,
+
+  ledlog: (p) => {
+    const cor = COR_LED[p.props?.cor ?? 'amarelo'];
+    return `
+    <circle class="halo" cx="0" cy="6" r="46" fill="url(#g-halo-${p.props?.cor ?? 'amarelo'})" opacity="0"/>
+    <path d="M0 -34V-16" ${PERNA}/>
+    <rect x="-11" y="-18" width="22" height="8" rx="2.5" fill="url(#g-metal)" stroke="#7d848e"/>
+    <circle cx="0" cy="8" r="19" ${SOMBRA} transform="translate(2 4)"/>
+    <circle cx="0" cy="8" r="19" fill="#1d2126" stroke="#0b0d10" stroke-width="2"/>
+    <circle cx="0" cy="8" r="15" fill="${cor}" fill-opacity=".22"/>
+    <circle class="luz" cx="0" cy="8" r="15" fill="${cor}" opacity="0"/>
+    <path d="M-9 1q3-7 11-8" stroke="#fff" stroke-opacity=".45" stroke-width="2.5" fill="none" stroke-linecap="round"/>`;
+  },
+
+  inversor: () => `
+    <path d="M0 -40V-24M0 40V30" ${PERNA}/>
+    <path d="M-26 -24H26L0 18Z" ${SOMBRA} transform="translate(3 5)"/>
+    <path class="forma" d="M-26 -24H26L0 18Z" fill="${PAPEL}" stroke="${TINTA}" stroke-width="2.5" stroke-linejoin="round"/>
+    <circle class="forma" cx="0" cy="24" r="5.5" fill="${PAPEL}" stroke="${TINTA}" stroke-width="2.5"/>
+    <text x="0" y="-8" text-anchor="middle" class="t-porta longo">NÃO</text>`,
+
+  porta: (p) => {
+    const t = p.props?.tipo ?? 'e';
+    const forma = FORMA_PORTA[t === 'e' || t === 'nand' ? 'e' : 'ou'];
+    const fundo = t === 'e' || t === 'nand' ? 26 : 28;
+    const bolha = t === 'nand' || t === 'nor';
+    return `
+    <path d="M-20 -40V-20M20 -40V-20M0 40V${fundo}" ${PERNA}/>
+    <path d="${forma}" ${SOMBRA} transform="translate(3 5)"/>
+    ${t === 'xor' ? `<path d="M-30 -35Q0 -21 30 -35" fill="none" stroke="${PAPEL}" stroke-width="3" stroke-linecap="round"/>` : ''}
+    <path class="forma" d="${forma}" fill="${PAPEL}" stroke="${TINTA}" stroke-width="2.5" stroke-linejoin="round"/>
+    ${bolha ? `<circle class="forma" cx="0" cy="${fundo + 5}" r="5.5" fill="${PAPEL}" stroke="${TINTA}" stroke-width="2.5"/>` : ''}
+    <text x="0" y="${t === 'e' || t === 'nand' ? 7 : 6}" text-anchor="middle" class="t-porta${NOME_PORTA[t].length > 3 ? ' longo' : ''}">${NOME_PORTA[t]}</text>
+    <text x="-20" y="-25" text-anchor="middle" class="t-duvida d-a">?</text>
+    <text x="20" y="-25" text-anchor="middle" class="t-duvida d-b">?</text>`;
+  },
+
   fonte: (p) => `
     <rect x="-34" y="-64" width="16" height="22" rx="4" fill="url(#g-metal)" stroke="#6f7680"/>
     <rect x="18" y="-64" width="16" height="22" rx="4" fill="url(#g-metal)" stroke="#6f7680"/>
@@ -216,6 +267,7 @@ export function rotuloDaPeca(peca) {
   if (!texto && ['lampada', 'motor'].includes(peca.tipo) && peca.props?.vn === 12) texto = '12 V';
   if (!texto && peca.tipo === 'botao' && peca.props?.nf) texto = 'NF';
   if (!texto) return null;
+  if (peca.tipo === 'ledlog') return { texto, x: 0, y: 46, ancora: 'middle' };
   const emLinha = ['resistor', 'chave', 'botao'].includes(peca.tipo);
   if (peca.tipo === 'trilha') return { texto, x: 0, y: (peca.props?.terra ? 26 : -17), ancora: 'middle', mono: true };
   if (emLinha) {
@@ -233,6 +285,26 @@ export function atualizarPeca(el, peca, obs) {
   switch (peca.tipo) {
     case 'fonte':
       el.classList.toggle('desarmada', !!obs?.desarmada);
+      break;
+    case 'chave01': {
+      const um = !!peca.estado?.fechada;
+      el.classList.toggle('um', um);
+      q('.pino01').setAttribute('cx', um ? '9' : '-9');
+      q('.t-bit').textContent = um ? '1' : '0';
+      break;
+    }
+    case 'ledlog': {
+      const aceso = obs?.nivel === 'on';
+      q('.halo').setAttribute('opacity', aceso ? '.9' : '0');
+      q('.luz').setAttribute('opacity', aceso ? '1' : '0');
+      break;
+    }
+    case 'inversor':
+    case 'porta':
+      el.classList.toggle('um', obs?.nivel === 'on');
+      el.classList.toggle('falta-a', obs?.falha === 'solta' && obs.soltas.includes('a'));
+      el.classList.toggle('falta-b', obs?.falha === 'solta' && obs.soltas.includes('b'));
+      el.classList.toggle('sobrecarga', obs?.falha === 'sobrecarga');
       break;
     case 'npn':
       el.classList.toggle('queimado', !!peca.estado?.queimado);

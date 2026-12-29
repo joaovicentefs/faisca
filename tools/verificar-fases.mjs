@@ -234,6 +234,36 @@ for (const cap of CAPITULOS) {
   ok(aperta(c, false).falhas.some((f) => f.tipo === 'pico'), F, 'motor desligado por MOSFET sem diodo deveria dar pico');
 }
 
+// Lógica: portas respondem a 0 V e 5 V, entrada solta não vale e saída não aguenta carga
+{
+  const F = 'motor';
+  const mk = (pecas, fios) => ({ pecas: pecas.map((p) => ({ props: {}, estado: {}, ...p })), fios: fios.map(([de, para], i) => ({ id: 'f' + i, de, para })) });
+  const tabela = { e: [0, 0, 0, 1], ou: [0, 1, 1, 1], nand: [1, 1, 1, 0], nor: [1, 0, 0, 0], xor: [0, 1, 1, 0] };
+  for (const [tipo, saidas] of Object.entries(tabela)) {
+    saidas.forEach((esperado, n) => {
+      const c = mk([{ id: 'a', tipo: 'chave01', estado: { fechada: !!(n & 2) } }, { id: 'b', tipo: 'chave01', estado: { fechada: !!(n & 1) } },
+        { id: 'p', tipo: 'porta', props: { tipo } }, { id: 's', tipo: 'ledlog' }], [['a.y', 'p.a'], ['b.y', 'p.b'], ['p.y', 's.a']]);
+      const r = assentar(c);
+      ok((r.pecas.s.nivel === 'on') === !!esperado && r.falhas.length === 0, F, `porta ${tipo} com entradas ${n >> 1}${n & 1} deveria dar ${esperado}`);
+    });
+  }
+  let c = mk([{ id: 'a', tipo: 'chave01', estado: { fechada: true } }, { id: 'p', tipo: 'porta', props: { tipo: 'ou' } }, { id: 's', tipo: 'ledlog' }], [['a.y', 'p.a'], ['p.y', 's.a']]);
+  let r = assentar(c);
+  ok(r.pecas.s.nivel === 'off' && r.falhas.some((f) => f.tipo === 'solta'), F, 'porta com uma entrada solta não deveria responder e deveria acusar entrada solta');
+  c = mk([{ id: 'a', tipo: 'chave01', estado: { fechada: true } }, { id: 'n1', tipo: 'inversor' }, { id: 'n2', tipo: 'inversor' }, { id: 's', tipo: 'ledlog' }],
+    [['a.y', 'n1.a'], ['n1.y', 'n2.a'], ['n2.y', 's.a']]);
+  ok(assentar(c).pecas.s.nivel === 'on', F, 'dois inversores em fila deveriam devolver o sinal original');
+  c = mk([{ id: 'a', tipo: 'chave01', estado: { fechada: true } }, { id: 'b', tipo: 'chave01' }], [['a.y', 'b.y']]);
+  ok(assentar(c).falhas.some((f) => f.tipo === 'sobrecarga'), F, 'duas saídas lógicas ligadas uma na outra deveriam acusar sobrecarga');
+  c = mk([{ id: 'a', tipo: 'chave01', estado: { fechada: true } }, { id: 'l', tipo: 'lampada' }, { id: 'g', tipo: 'trilha', props: { n: 3, terra: true } }], [['a.y', 'l.a'], ['l.b', 'g.p0']]);
+  ok(assentar(c).falhas.some((f) => f.tipo === 'sobrecarga'), F, 'saída lógica ligada direto numa lâmpada deveria acusar sobrecarga');
+  c = mk([{ id: 'a', tipo: 'chave01', estado: { fechada: true } }, { id: 'r', tipo: 'resistor', props: { r: 1000 } }, { id: 'q', tipo: 'npn' }, { id: 'l', tipo: 'lampada' },
+    { id: 'v', tipo: 'trilha', props: { n: 3, v: 5 } }, { id: 'g', tipo: 'trilha', props: { n: 3, terra: true } }],
+    [['a.y', 'r.a'], ['r.b', 'q.b'], ['q.e', 'g.p0'], ['v.p0', 'l.a'], ['l.b', 'q.c']]);
+  r = assentar(c);
+  ok(r.pecas.l.nivel === 'on' && r.falhas.length === 0, F, 'saída lógica com resistor e transistor deveria acender a lâmpada sem sobrecarga');
+}
+
 if (erros.length) {
   console.error(`✗ ${erros.length} problema(s) em ${FASES.length} fases:\n` + erros.map((e) => '  ' + e).join('\n'));
   process.exit(1);

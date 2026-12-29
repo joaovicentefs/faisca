@@ -5,7 +5,7 @@ import { lerEntrada } from './motor/modelos.js';
 import { MODELOS } from './motor/modelos.js';
 import { meiaExtensao } from './pecas/geometria.js';
 import { criarTabuleiro } from './ui/tabuleiro.js';
-import { DEFS, corpoDaPeca } from './ui/desenho.js';
+import { COR_LED, DEFS, corpoDaPeca } from './ui/desenho.js';
 import { som, destravar, definirSom, somLigado } from './ui/som.js';
 import { carregarProgresso, salvarProgresso } from './ui/estado.js';
 
@@ -34,10 +34,12 @@ const PALAVRA = {
   motor: { on: 'girando', fraco: 'devagar', off: 'parado', horario: 'girando para a direita', anti: 'girando para a esquerda' },
   rele: { on: 'armado', off: 'solto', oscila: 'vibrando' },
   buzzer: { on: 'tocando', fraco: 'baixo', off: 'mudo' },
+  ledlog: { on: 'acesa', off: 'apagada' },
 };
 const ENTRADA = {
   chave: (v) => (v ? 'ligada' : 'desligada'),
   botao: (v) => (v ? 'apertado' : 'solto'),
+  chave01: (v) => (v ? 'em 1' : 'em 0'),
   comutadora: (v) => (v === 'b' ? 'em B' : 'em A'),
 };
 
@@ -224,8 +226,31 @@ function aoMudar(res, motivo) {
   }
 }
 
+// Fases de lógica pura (chaves 0/1 e luzes): os testes aparecem como tabela-verdade viva.
+function testesEmTabela(tabela, atual, circ) {
+  const tipo = (id) => circ.pecas.find((p) => p.id === id)?.tipo;
+  const ents = fase.entradas ?? [];
+  const sais = Object.keys(tabela[0].espera);
+  if (fase.sequencia || !ents.length || !ents.every((id) => tipo(id) === 'chave01') || !sais.every((id) => tipo(id) === 'ledlog')) return null;
+  const peca = (id) => circ.pecas.find((p) => p.id === id);
+  const nome = (id) => esc(peca(id).sigla ?? nomePeca(peca(id)));
+  const cab = `<div class="tv-cab"><span></span>${ents.map((id) => `<b>${nome(id)}</b>`).join('')}<i></i>${
+    sais.map((id) => `<b class="s" style="color:${COR_LED[peca(id).props?.cor ?? 'amarelo']}">${nome(id)}</b>`).join('')}</div>`;
+  const linha = (t, i) => {
+    const st = vistos.has(i) ? 'ok' : linhaErro === i ? 'erro' : '';
+    return `<button class="teste tvl ${st}${i === atual ? ' atual' : ''}" data-linha="${i}"><span class="marca" aria-hidden="true"></span>${
+      ents.map((id) => `<b>${t.quando[id] ? 1 : 0}</b>`).join('')}<i></i>${
+      sais.map((id) => `<b class="s v${t.espera[id] === 'on' ? 1 : 0}">${t.espera[id] === 'on' ? 1 : 0}</b>`).join('')}
+      <span class="sr">${vistos.has(i) ? 'confirmado' : 'a confirmar'}</span></button>`;
+  };
+  const metade = tabela.length > 4 ? Math.ceil(tabela.length / 2) : tabela.length;
+  const blocos = [];
+  for (let i = 0; i < tabela.length; i += metade) blocos.push(tabela.slice(i, i + metade).map((t, j) => linha(t, i + j)).join(''));
+  return `<div class="tv" style="--ne:${ents.length};--ns:${sais.length}">${blocos.map((b) => `<div class="tv-bloco">${cab}${b}</div>`).join('')}</div>`;
+}
+
 function desenharTestes(tabela, atual, circ) {
-  const html = tabela.map((t, i) => {
+  const html = testesEmTabela(tabela, atual, circ) ?? tabela.map((t, i) => {
     const quando = t.rotulo ? `${i + 1}. ${t.rotulo}` : textoQuando(t, circ);
     const saidas = Object.entries(t.espera).map(([id, n]) => {
       const p = circ.pecas.find((x) => x.id === id);
@@ -238,6 +263,8 @@ function desenharTestes(tabela, atual, circ) {
       <span class="sr">${vistos.has(i) ? 'confirmado' : 'a confirmar'}</span></button>`;
   }).join('');
   const cx = $('#testes');
+  // tabela de 8 linhas ocupa a largura toda: o botão Testar sobe para a linha do título
+  $('#rodape-fase').classList.toggle('larga', html.includes('tv-bloco') && tabela.length > 4);
   if (cx.dataset.html !== html) {
     cx.innerHTML = html;
     cx.dataset.html = html;
@@ -252,6 +279,8 @@ function explicar(teste, res, circ) {
     return 'Tem peça queimada. Toque nela para trocar e corrija o que deixou passar corrente ou tensão demais.';
   }
   if (res.falhas.some((f) => f.tipo === 'quente')) return 'O resistor está torrando. Ele não pode ficar sozinho entre o + e o GND.';
+  if (res.falhas.some((f) => f.tipo === 'sobrecarga')) return 'Tem saída lógica sobrecarregada. Saída só se liga em entrada de porta ou em luz, nunca em outra saída.';
+  if (res.falhas.some((f) => f.tipo === 'solta')) return 'Tem porta com uma entrada solta, marcada com "?". Entrada solta não é 0 nem 1: ligue as duas.';
   if (res.falhas.some((f) => f.tipo === 'flutua')) return 'O gate do MOSFET está solto. Falta um resistor de pull-down dele até o GND.';
   if (picoVale(fase) && res.falhas.some((f) => f.tipo === 'pico')) return 'Pico de tensão ao cortar a bobina. Falta o diodo de roda-livre em paralelo com ela.';
   const quando = teste.rotulo ?? textoQuando(teste, circ);
@@ -479,7 +508,7 @@ function desenharFerramentas(p) {
   if (modo !== 'bancada' || !p) { el.hidden = true; return; }
   el.hidden = false;
   const rotuloValor = { resistor: 'Trocar valor', led: 'Trocar cor', fonte: '5 V / 12 V', lampada: '5 V / 12 V', motor: '5 V / 12 V',
-    rele: '5 V / 12 V', botao: 'NA / NF', diodo: 'Virar', trilha: 'Energia' }[p.tipo];
+    rele: '5 V / 12 V', botao: 'NA / NF', diodo: 'Virar', trilha: 'Energia', porta: 'Trocar porta' }[p.tipo];
   const extra = rotuloValor ? `<button data-ferr="valor">${rotuloValor}</button>` : '';
   el.innerHTML = `<span class="mono">${esc(MODELOS[p.tipo].nome.toUpperCase())}</span>
     <button data-ferr="girar">Girar</button>${extra}<button data-ferr="tirar" class="perigo">Tirar</button>`;

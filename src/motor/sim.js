@@ -95,7 +95,7 @@ export function simular(circ, { injetar = null } = {}) {
   }
 
   const res = { v: {}, vivo: {}, fios: {}, pecas: {}, falhas: [], vmax: 5 };
-  if (fontes.length) res.vmax = Math.max(...fontes.map((e) => e.v));
+  if (fontes.length) res.vmax = Math.max(5, ...fontes.map((e) => e.v));
   for (const [refPino, i] of idx) {
     res.v[refPino] = x[i];
     res.vivo[refPino] = vivos.has(achar(i));
@@ -173,7 +173,7 @@ export function assentar(circ) {
   const ultima = {};   // última corrente não nula de cada bobina, para saber o sentido do pico
   let res;
   for (const p of circ.pecas) if (p.estado?.oscila) p.estado.oscila = false;
-  for (let it = 0; it < 14; it++) {
+  for (let it = 0; it < 32; it++) {
     res = simular(circ);
     let mudou = false;
     for (const p of circ.pecas) {

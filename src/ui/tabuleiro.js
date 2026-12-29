@@ -210,6 +210,12 @@ export function criarTabuleiro(svg, cb = {}) {
     }
     st.flutuaAvisado = flutua;
 
+    const sobre = res.falhas.some((f) => f.tipo === 'sobrecarga');
+    if (sobre && !st.sobreAvisado && motivo !== 'carga') {
+      cb.aoAviso?.('Saída lógica sobrecarregada: ela só manda sinal. Não ligue em carga, no GND, no + ou em outra saída.', 'erro');
+    }
+    st.sobreAvisado = sobre;
+
     const quente = res.falhas.some((f) => f.tipo === 'quente');
     if (quente && !st.quenteAvisado) cb.aoAviso?.('O resistor está torrando: é pequeno demais para ligar direto na fonte.', 'erro');
     st.quenteAvisado = quente;
@@ -219,7 +225,7 @@ export function criarTabuleiro(svg, cb = {}) {
       const n = res.pecas[p.id]?.nivel;
       if (p.tipo === 'motor' && n === 'on') motorLigado = true;
       if (p.tipo === 'buzzer' && n === 'on') buzzerLigado = true;
-      if ((p.tipo === 'lampada' || p.tipo === 'led') && n !== 'off' && (st.niveis[p.id] ?? 'off') === 'off') acendeu = true;
+      if ((p.tipo === 'lampada' || p.tipo === 'led' || p.tipo === 'ledlog') && n !== 'off' && (st.niveis[p.id] ?? 'off') === 'off') acendeu = true;
       st.niveis[p.id] = n;
     }
     if (acendeu && motivo !== 'carga') som.acende();
@@ -336,7 +342,7 @@ export function criarTabuleiro(svg, cb = {}) {
       recalcular('trocar');
       return;
     }
-    if (p.tipo === 'chave') {
+    if (p.tipo === 'chave' || p.tipo === 'chave01') {
       p.estado.fechada = !p.estado.fechada;
       som.chave(p.estado.fechada);
       recalcular('entrada');
@@ -796,6 +802,11 @@ export function criarTabuleiro(svg, cb = {}) {
       if (p.tipo === 'fonte') p.props.v = (p.props.v ?? 5) === 5 ? 12 : 5;
       else if (['lampada', 'motor', 'rele'].includes(p.tipo)) { p.props.vn = (p.props.vn ?? 5) === 5 ? 12 : 5; p.estado.queimado = false; }
       else if (p.tipo === 'botao') p.props.nf = !p.props.nf;
+      else if (p.tipo === 'porta') {
+        const ordem = ['e', 'ou', 'nand', 'nor', 'xor'];
+        p.props.tipo = ordem[(ordem.indexOf(p.props.tipo ?? 'e') + 1) % ordem.length];
+        delete p.estado.y;
+      }
       else if (p.tipo === 'trilha') {
         // sem energia → +5 V → +12 V → GND → sem energia
         const pr = p.props;
