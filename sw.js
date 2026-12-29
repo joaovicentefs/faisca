@@ -3,7 +3,7 @@
 const VERSAO = 'faisca-v1';
 const ARQUIVOS = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
-  'src/app.js', 'src/fases/index.js', 'src/fases/cap01.js', 'src/fases/cap02.js',
+  'src/app.js', 'src/fases/index.js', 'src/fases/cap01.js', 'src/fases/cap02.js', 'src/fases/cap03.js',
   'src/motor/solver.js', 'src/motor/modelos.js', 'src/motor/sim.js', 'src/motor/validar.js',
   'src/pecas/geometria.js',
   'src/ui/desenho.js', 'src/ui/tabuleiro.js', 'src/ui/som.js', 'src/ui/estado.js',

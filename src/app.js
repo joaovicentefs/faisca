@@ -249,9 +249,10 @@ function desenharTestes(tabela, atual, circ) {
 function explicar(teste, res, circ) {
   if (res.falhas.some((f) => f.tipo === 'curto')) return 'A fonte desarmou: tem um curto-circuito. Procure o fio que dá atalho.';
   if (res.falhas.some((f) => f.tipo === 'queima') || circ.pecas.some((p) => p.estado.queimado)) {
-    return 'Tem LED queimado. Toque nele para trocar e ponha um resistor no caminho.';
+    return 'Tem peça queimada. Toque nela para trocar e corrija o que deixou passar corrente ou tensão demais.';
   }
   if (res.falhas.some((f) => f.tipo === 'quente')) return 'O resistor está torrando. Ele não pode ficar sozinho entre o + e o GND.';
+  if (res.falhas.some((f) => f.tipo === 'flutua')) return 'O gate do MOSFET está solto. Falta um resistor de pull-down dele até o GND.';
   if (picoVale(fase) && res.falhas.some((f) => f.tipo === 'pico')) return 'Pico de tensão ao cortar a bobina. Falta o diodo de roda-livre em paralelo com ela.';
   const quando = teste.rotulo ?? textoQuando(teste, circ);
   for (const [id, n] of Object.entries(teste.espera)) {
@@ -478,7 +479,7 @@ function desenharFerramentas(p) {
   if (modo !== 'bancada' || !p) { el.hidden = true; return; }
   el.hidden = false;
   const rotuloValor = { resistor: 'Trocar valor', led: 'Trocar cor', fonte: '5 V / 12 V', lampada: '5 V / 12 V', motor: '5 V / 12 V',
-    rele: '5 V / 12 V', botao: 'NA / NF', diodo: 'Virar' }[p.tipo];
+    rele: '5 V / 12 V', botao: 'NA / NF', diodo: 'Virar', trilha: 'Energia' }[p.tipo];
   const extra = rotuloValor ? `<button data-ferr="valor">${rotuloValor}</button>` : '';
   el.innerHTML = `<span class="mono">${esc(MODELOS[p.tipo].nome.toUpperCase())}</span>
     <button data-ferr="girar">Girar</button>${extra}<button data-ferr="tirar" class="perigo">Tirar</button>`;

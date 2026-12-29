@@ -359,3 +359,10 @@ ol, ul { padding: 0; list-style: none; }
 .pino.passo .metal { fill: var(--faisca); }
 .fio.tirar .borda { stroke: var(--erro); stroke-width: 13; animation: pisca .5s steps(2) infinite; }
 .peca.virar-agora .selo-virar circle { animation: pisca .5s steps(2) infinite; }
+
+/* capítulo 3: transistores e trilhas alimentadas */
+.t-chip { font: 700 8px var(--f-mono); fill: #aeb6c0; letter-spacing: .03em; }
+.p-npn.queimado .rachadura { display: inline; }
+.p-npn.queimado .capa { fill: #4a2a22; }
+.p-mosfet.solto .canal { animation: pisca .16s steps(2) infinite; }
+.p-trilha.desarmada rect { animation: pisca .3s steps(2) infinite; }

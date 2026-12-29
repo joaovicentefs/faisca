@@ -17,6 +17,8 @@ export const GEOMETRIA = {
   rele:       { meia: [100, 52], pinos: {
     b1: { x: -84, y: 52, dir: BAIXO }, b2: { x: -36, y: 52, dir: BAIXO },
     nf: { x: 12, y: 52, dir: BAIXO }, com: { x: 48, y: 52, dir: BAIXO }, na: { x: 84, y: 52, dir: BAIXO } } },
+  npn:        { meia: [32, 40], pinos: { c: { x: 0, y: -40, dir: CIMA, rotulo: 'C' }, b: { x: -40, y: 0, dir: ESQ, rotulo: 'B' }, e: { x: 0, y: 40, dir: BAIXO, rotulo: 'E' } } },
+  mosfet:     { meia: [32, 40], pinos: { d: { x: 0, y: -40, dir: CIMA, rotulo: 'D' }, g: { x: -40, y: 0, dir: ESQ, rotulo: 'G' }, s: { x: 0, y: 40, dir: BAIXO, rotulo: 'S' } } },
   comutadora: { meia: [48, 40], pinos: { c: { x: 0, y: 40, dir: BAIXO, rotulo: 'C' }, a: { x: -34, y: -36, dir: CIMA, rotulo: 'A' }, b: { x: 34, y: -36, dir: CIMA, rotulo: 'B' } } },
 };
 

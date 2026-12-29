@@ -27,9 +27,11 @@ export function simular(circ, { injetar = null } = {}) {
       // Bobina no instante em que a corrente é cortada: age como fonte de corrente que insiste em circular.
       if (n === 0 && injetar && p.id in injetar) e = { t: 'I', a: e.a, b: e.b, i: injetar[p.id] };
       const el = { ...e, dono: p.id };
-      if (e.t === 'V') { el.p = no(p.id + '.' + e.p); el.n = no(p.id + '.' + e.n); }
-      else if (e.t === 'D') { el.a = no(p.id + '.' + e.a); el.k = no(p.id + '.' + e.k); }
-      else { el.a = no(p.id + '.' + e.a); el.b = no(p.id + '.' + e.b); }
+      // '#' é o terra da placa: trilhas alimentadas e blocos lógicos usam esse nó comum.
+      const nó = (pino) => no(pino === '#' ? '#terra' : p.id + '.' + pino);
+      if (e.t === 'V') { el.p = nó(e.p); el.n = nó(e.n); }
+      else if (e.t === 'D') { el.a = nó(e.a); el.k = nó(e.k); }
+      else { el.a = nó(e.a); el.b = nó(e.b); }
       elems.push(el);
       lista.push(el);
     });
@@ -44,7 +46,9 @@ export function simular(circ, { injetar = null } = {}) {
   const fontes = elems.filter((e) => e.t === 'V');
   const vazio = { v: {}, fios: {}, pecas: {}, falhas: [], vmax: 5 };
   if (n === 0) return vazio;
-  const ref = fontes.length ? fontes[0].n : 0;
+  // Referência de tensão: o terra da placa, se existir; senão o negativo da primeira fonte.
+  const terra = idx.get('#terra');
+  const ref = terra !== undefined ? terra : fontes.length ? fontes[0].n : 0;
 
   const desarmadas = new Set();
   const fiosCurto = new Set();
@@ -96,14 +100,17 @@ export function simular(circ, { injetar = null } = {}) {
     res.v[refPino] = x[i];
     res.vivo[refPino] = vivos.has(achar(i));
   }
+  if (terra !== undefined) for (const refPino of Object.keys(res.v)) res.v[refPino] -= x[terra];
   for (const e of elems) if (e.fio) res.fios[e.fio] = { i: e.i, curto: fiosCurto.has(e.fio) };
 
   for (const p of circ.pecas) {
     const V = {};
     for (const pino of pinosDe(p)) V[pino] = x[idx.get(p.id + '.' + pino)];
     const I = porPeca.get(p.id).map((e) => e.i);
-    const obs = MODELOS[p.tipo].observar(p, V, I);
-    if (p.tipo === 'fonte' && desarmadas.has(p.id)) {
+    const Viv = {};
+    for (const pino of pinosDe(p)) Viv[pino] = res.vivo[p.id + '.' + pino];
+    const obs = MODELOS[p.tipo].observar(p, V, I, Viv);
+    if (desarmadas.has(p.id)) {
       obs.desarmada = true;
       obs.nivel = 'off';
       res.falhas.push({ tipo: 'curto', peca: p.id, fios: [...fiosCurto] });
@@ -181,12 +188,12 @@ export function assentar(circ) {
   }
   for (const [id, n] of Object.entries(trocas)) {
     const p = circ.pecas.find((q) => q.id === id);
-    if (n >= 6) {
+    if (n >= 6 && p.tipo === 'rele') {
       // o relé corta a própria bobina: fica vibrando (é a campainha de relé)
       p.estado.oscila = true;
       p.estado.ativo = true;
       eventos.push({ tipo: 'oscila', peca: id });
-    } else eventos.push({ tipo: 'clique', peca: id, ativo: !!p.estado.ativo });
+    } else if (p.tipo === 'rele') eventos.push({ tipo: 'clique', peca: id, ativo: !!p.estado.ativo });
   }
   if (Object.keys(trocas).length) res = simular(circ);
 
@@ -198,7 +205,8 @@ export function assentar(circ) {
     const agora = p.estado.oscila ? 0 : obs.i;
     if (Math.abs(antes) > 0.005 && Math.abs(agora) < Math.abs(antes) * 0.1) {
       const aux = simular(circ, { injetar: { [p.id]: antes } });
-      const v = Math.abs(aux.v[p.id + '.b1'] - aux.v[p.id + '.b2']);
+      const [pa, pb] = MODELOS[p.tipo].indutivo;
+      const v = Math.abs(aux.v[`${p.id}.${pa}`] - aux.v[`${p.id}.${pb}`]);
       if (v > V_PICO) {
         eventos.push({ tipo: 'pico', peca: p.id });
         res.falhas.push({ tipo: 'pico', peca: p.id });

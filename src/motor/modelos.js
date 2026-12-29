@@ -97,12 +97,13 @@ export const MODELOS = {
     nome: 'Ventoinha',
     pinos: ['a', 'b'],
     saida: true,
+    indutivo: ['a', 'b'],
     elementos: (p) => [{ t: 'R', a: 'a', b: 'b', g: 1 / (40 * ((p.props?.vn ?? 5) / 5) ** 2) }],
     observar: (p, V, I) => {
       const v = V.a - V.b;
       const vn = p.props?.vn ?? 5;
       const liga = Math.abs(v) >= 0.4 * vn;
-      return { i: I[0], v, giro: v / vn, nivel: liga ? 'on' : 'off', sentido: liga ? (v > 0 ? 'horario' : 'anti') : null };
+      return { i: I[0], inom: vn / (40 * (vn / 5) ** 2), v, giro: v / vn, nivel: liga ? 'on' : 'off', sentido: liga ? (v > 0 ? 'horario' : 'anti') : null };
     },
   },
 
@@ -128,7 +129,7 @@ export const MODELOS = {
     nome: 'Relé',
     pinos: ['b1', 'b2', 'nf', 'com', 'na'],
     saida: true,
-    indutivo: true,
+    indutivo: ['b1', 'b2'],
     elementos: (p) => [
       { t: 'R', a: 'b1', b: 'b2', g: 1 / (70 * ((p.props?.vn ?? 5) / 5) ** 2) },
       { t: 'R', a: 'com', b: p.estado?.ativo ? 'na' : 'nf', g: G_CONTATO },
@@ -145,12 +146,70 @@ export const MODELOS = {
     },
   },
 
+  // Transistor NPN como chave: uma corrente pequena na base (B→E) libera uma corrente grande do coletor ao emissor.
+  // Ganho 100. Saturado conduz como chave fechada; com pouca base, deixa passar só ganho × corrente de base.
+  npn: {
+    nome: 'Transistor NPN',
+    pinos: ['c', 'b', 'e'],
+    elementos: (p) => {
+      if (p.estado?.queimado) return [];
+      const es = [{ t: 'D', a: 'b', k: 'e', vf: 0.7, rd: 20 }];
+      if (p.estado?.modo === 'sat') es.push({ t: 'R', a: 'c', b: 'e', g: 5 });
+      else if (p.estado?.modo === 'ativo') es.push({ t: 'I', a: 'c', b: 'e', i: p.estado.ic });
+      return es;
+    },
+    observar: (p, V, I) => {
+      const ib = I[0] ?? 0;
+      const ic = p.estado?.modo === 'ativo' ? p.estado.ic : (I[1] ?? 0);
+      const modo = p.estado?.queimado ? 'corte' : (p.estado?.modo ?? 'corte');
+      return {
+        ib, ic, vce: V.c - V.e, queimado: !!p.estado?.queimado,
+        nivel: modo === 'sat' ? 'on' : modo === 'ativo' ? 'fraco' : 'off',
+        falha: ib > 0.05 || ic > 0.8 ? 'queima' : null,
+      };
+    },
+    evoluir: (p, obs) => {
+      if (p.estado?.queimado) return null;
+      const modo = p.estado?.modo ?? 'corte';
+      const teto = 100 * obs.ib;
+      if (obs.ib < 2e-6) return modo === 'corte' ? null : { modo: 'corte', ic: 0 };
+      if (modo === 'corte') return { modo: 'sat', ic: 0 };
+      if (modo === 'sat') return obs.ic > teto * 1.05 ? { modo: 'ativo', ic: teto } : null;
+      if (obs.vce < 0.1) return { modo: 'sat', ic: 0 };
+      return Math.abs(p.estado.ic - teto) > teto * 0.03 ? { modo: 'ativo', ic: teto } : null;
+    },
+  },
+
+  // MOSFET canal N de nível lógico: quem manda é a tensão no gate, não a corrente. O gate não consome nada,
+  // mas se ficar solto ("flutuando") o MOSFET liga e desliga sozinho. Por isso o resistor de pull-down.
+  mosfet: {
+    nome: 'MOSFET',
+    pinos: ['d', 'g', 's'],
+    elementos: (p) => {
+      const es = [{ t: 'D', a: 's', k: 'd', vf: 0.7, rd: 0.5 }];
+      if (p.estado?.on) es.push({ t: 'R', a: 'd', b: 's', g: 10 });
+      return es;
+    },
+    observar: (p, V, I, viv) => {
+      const solto = !viv?.g;
+      // Gate solto guarda a carga: o MOSFET fica como estava. Preso em "ligado", vira falha de gate flutuando.
+      return { vgs: V.g - V.s, solto, i: I[1] ?? 0, nivel: p.estado?.on ? 'on' : 'off', falha: solto && p.estado?.on ? 'flutua' : null };
+    },
+    evoluir: (p, obs) => {
+      const on = obs.solto ? !!p.estado?.on : (p.estado?.on ? obs.vgs > 1.5 : obs.vgs >= 2.5);
+      return on !== !!p.estado?.on ? { on } : null;
+    },
+  },
+
   trilha: {
     nome: 'Trilha',
     pinos: (p) => Array.from({ length: p.props?.n ?? 3 }, (_, i) => 'p' + i),
     elementos: (p) => {
       const n = p.props?.n ?? 3;
       const es = [];
+      // Trilha alimentada: como na protoboard com fonte encaixada, a régua já entrega +5 V, +12 V ou GND.
+      if (p.props?.v !== undefined) es.push({ t: 'V', p: 'p0', n: '#', v: p.props.v, r: 0.25, imax: 1.5 });
+      else if (p.props?.terra) es.push({ t: 'R', a: 'p0', b: '#', g: 1000 });
       for (let i = 0; i < n - 1; i++) es.push({ t: 'R', a: 'p' + i, b: 'p' + (i + 1), g: 50 });
       return es;
     },

@@ -1,11 +1,11 @@
 import { CAPITULO_1 } from './cap01.js';
 import { CAPITULO_2 } from './cap02.js';
+import { CAPITULO_3 } from './cap03.js';
 
-export const CAPITULOS = [CAPITULO_1, CAPITULO_2];
+export const CAPITULOS = [CAPITULO_1, CAPITULO_2, CAPITULO_3];
 
 // Roteiro dos próximos capítulos (ainda sem fases). Aparece no mapa como "em construção".
 export const ROTEIRO = [
-  { n: 3, titulo: 'Semicondutores e transistores' },
   { n: 4, titulo: 'Portas lógicas' },
   { n: 5, titulo: 'Memória, tempo e sinais' },
   { n: 6, titulo: 'Primeiros passos com ESP32' },
@@ -20,4 +20,5 @@ export const LIBERA_PECA = {
   fonte: 'c1-02', lampada: 'c1-02', chave: 'c1-03', botao: 'c1-04', motor: 'c1-04',
   resistor: 'c1-06', led: 'c1-06', comutadora: 'c1-13', buzzer: 'c1-15', trilha: 'c1-15',
   rele: 'c2-01', diodo: 'c2-08',
+  npn: 'c3-03', mosfet: 'c3-08',
 };

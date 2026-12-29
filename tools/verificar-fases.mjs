@@ -196,6 +196,44 @@ for (const cap of CAPITULOS) {
   ok(assentar(c).falhas.some((f) => f.tipo === 'queima'), F, 'lâmpada de 5 V em 12 V deveria queimar');
 }
 
+// Física dos semicondutores: ganho do NPN, queima da base, gate solto do MOSFET e pico em carga indutiva
+{
+  const F = 'motor';
+  const mk = (pecas, fios) => ({ pecas: pecas.map((p) => ({ props: {}, estado: {}, ...p })), fios: fios.map(([de, para], i) => ({ id: 'f' + i, de, para })) });
+  const trilhas = [{ id: 'vcc', tipo: 'trilha', props: { n: 5, v: 5 } }, { id: 'gnd', tipo: 'trilha', props: { n: 5, terra: true } }];
+  const npn = (rb) => mk([...trilhas, { id: 'r', tipo: 'resistor', props: { r: rb } }, { id: 'q', tipo: 'npn' }, { id: 'l', tipo: 'lampada' }],
+    [['vcc.p0', 'r.a'], ['r.b', 'q.b'], ['q.e', 'gnd.p0'], ['vcc.p1', 'l.a'], ['l.b', 'q.c']]);
+  let r = assentar(npn(1000));
+  ok(r.pecas.l.nivel === 'on' && Math.abs(r.pecas.q.ib - 0.0042) < 0.0005, F, 'NPN com 1 kΩ na base deveria saturar com ~4 mA de base');
+  ok(assentar(npn(10000)).pecas.l.nivel === 'fraco', F, 'NPN com 10 kΩ na base deveria deixar a lâmpada fraca (região ativa)');
+  ok(assentar(npn(100000)).pecas.l.nivel === 'off', F, 'NPN com 100 kΩ na base não deveria acender a lâmpada');
+  ok(assentar(npn(10)).falhas.some((f) => f.tipo === 'queima'), F, 'NPN com 10 Ω na base deveria queimar');
+  let c = mk([...trilhas, { id: 'l', tipo: 'lampada' }], [['vcc.p0', 'l.a'], ['l.b', 'gnd.p0']]);
+  r = assentar(c);
+  ok(r.pecas.l.nivel === 'on' && r.falhas.length === 0, F, 'lâmpada entre a trilha +5 V e a trilha GND deveria acender');
+  c = mk(trilhas, [['vcc.p0', 'gnd.p0']]);
+  ok(assentar(c).falhas.some((f) => f.tipo === 'curto'), F, 'trilha + ligada direto na trilha GND deveria dar curto');
+
+  const mos = (pulldown, diodo) => mk([...trilhas, { id: 'v12', tipo: 'trilha', props: { n: 4, v: 12 } }, { id: 'b', tipo: 'botao' }, { id: 'm', tipo: 'mosfet' },
+    { id: 'mt', tipo: 'motor', props: { vn: 12 } }, { id: 'rp', tipo: 'resistor', props: { r: 10000 } }, { id: 'd', tipo: 'diodo' }],
+    [['vcc.p0', 'b.a'], ['b.b', 'm.g'], ['m.s', 'gnd.p0'], ['v12.p0', 'mt.a'], ['mt.b', 'm.d'],
+     ...(pulldown ? [['m.g', 'rp.a'], ['rp.b', 'gnd.p1']] : []), ...(diodo ? [['d.k', 'mt.a'], ['d.a', 'mt.b']] : [])]);
+  const aperta = (circ, v) => { circ.pecas.find((p) => p.id === 'b').estado.fechada = v; return assentar(circ); };
+  c = mos(false, true);
+  ok(assentar(c).pecas.mt.nivel === 'off', F, 'MOSFET nunca acionado deveria começar desligado, mesmo com o gate solto');
+  aperta(c, true);
+  r = aperta(c, false);
+  ok(r.pecas.mt.nivel === 'on' && r.falhas.some((f) => f.tipo === 'flutua'), F, 'MOSFET sem pull-down deveria continuar ligado ao soltar o botão (gate flutuando)');
+  c = mos(true, true);
+  ok(assentar(c).pecas.mt.nivel === 'off', F, 'MOSFET com pull-down e botão solto deveria ficar desligado');
+  ok(aperta(c, true).pecas.mt.nivel === 'on', F, 'MOSFET com 5 V no gate deveria ligar o motor de 12 V');
+  r = aperta(c, false);
+  ok(r.pecas.mt.nivel === 'off' && r.falhas.length === 0, F, 'MOSFET com pull-down e diodo deveria desligar o motor sem falhas');
+  c = mos(true, false);
+  aperta(c, true);
+  ok(aperta(c, false).falhas.some((f) => f.tipo === 'pico'), F, 'motor desligado por MOSFET sem diodo deveria dar pico');
+}
+
 if (erros.length) {
   console.error(`✗ ${erros.length} problema(s) em ${FASES.length} fases:\n` + erros.map((e) => '  ' + e).join('\n'));
   process.exit(1);

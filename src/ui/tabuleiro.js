@@ -204,6 +204,12 @@ export function criarTabuleiro(svg, cb = {}) {
     }
     st.emCurto = curto;
 
+    const flutua = res.falhas.some((f) => f.tipo === 'flutua');
+    if (flutua && !st.flutuaAvisado && motivo !== 'carga') {
+      cb.aoAviso?.('O gate ficou solto e guardou a carga: o MOSFET não desliga mais sozinho.', 'erro');
+    }
+    st.flutuaAvisado = flutua;
+
     const quente = res.falhas.some((f) => f.tipo === 'quente');
     if (quente && !st.quenteAvisado) cb.aoAviso?.('O resistor está torrando: é pequeno demais para ligar direto na fonte.', 'erro');
     st.quenteAvisado = quente;
@@ -234,9 +240,10 @@ export function criarTabuleiro(svg, cb = {}) {
       p.estado.queimado = true;
       som.queima();
       fumaca(p.x, p.y - 20);
-      cb.aoAviso?.(p.tipo === 'lampada'
-        ? 'A lâmpada queimou: tensão demais para ela. Toque nela para trocar.'
-        : 'O LED queimou: passou corrente demais. Toque nele para trocar.', 'erro');
+      cb.aoAviso?.({
+        lampada: 'A lâmpada queimou: tensão demais para ela. Toque nela para trocar.',
+        npn: 'O transistor queimou: corrente demais na base. Toque nele para trocar e ponha um resistor na base.',
+      }[p.tipo] ?? 'O LED queimou: passou corrente demais. Toque nele para trocar.', 'erro');
       recalcular('queima');
     }, 380));
   }
@@ -789,6 +796,14 @@ export function criarTabuleiro(svg, cb = {}) {
       if (p.tipo === 'fonte') p.props.v = (p.props.v ?? 5) === 5 ? 12 : 5;
       else if (['lampada', 'motor', 'rele'].includes(p.tipo)) { p.props.vn = (p.props.vn ?? 5) === 5 ? 12 : 5; p.estado.queimado = false; }
       else if (p.tipo === 'botao') p.props.nf = !p.props.nf;
+      else if (p.tipo === 'trilha') {
+        // sem energia → +5 V → +12 V → GND → sem energia
+        const pr = p.props;
+        if (pr.terra) { delete pr.terra; }
+        else if (pr.v === undefined) pr.v = 5;
+        else if (pr.v === 5) pr.v = 12;
+        else { delete pr.v; pr.terra = true; }
+      }
       else if (p.tipo === 'diodo') virarPeca(st.circ, p.id);
       else if (p.tipo === 'resistor') p.props.r = VALORES_R[(VALORES_R.indexOf(p.props.r) + 1) % VALORES_R.length];
       else if (p.tipo === 'led') { p.props.cor = CORES_LED[(CORES_LED.indexOf(p.props.cor) + 1) % CORES_LED.length]; p.estado.queimado = false; }

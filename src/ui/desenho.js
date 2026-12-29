@@ -68,7 +68,7 @@ const CORPOS = {
     <path d="M-7 13V0h5M7 13V-5h-9v7" stroke="#0b1f1c" stroke-opacity=".55" stroke-width="2" fill="none"/>
     <path class="luz" d="M-17 14V-10A17 17 0 0 1 17-10V14Z" fill="#fff" opacity="0"/>
     <path d="M-10 -13q2-8 9-10" stroke="#fff" stroke-opacity=".6" stroke-width="2.5" fill="none" stroke-linecap="round"/>
-    <path class="rachadura" d="M-7 -12l6 7-5 5 7 7" stroke="#0b0b0b" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`;
+    <path class="rachadura" display="none" d="M-7 -12l6 7-5 5 7 7" stroke="#0b0b0b" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`;
   },
 
   resistor: (p) => {
@@ -167,12 +167,36 @@ const CORPOS = {
     <text x="48" y="31" text-anchor="middle" class="t-rele">C</text>
     <text x="84" y="31" text-anchor="middle" class="t-rele">NA</text>`,
 
+  npn: () => `
+    <path d="M0 -40V-18M-40 0H-22M0 40V18" ${PERNA}/>
+    <circle r="26" ${SOMBRA} transform="translate(3 5)"/>
+    <path class="capa" d="M-20 -17A26 26 0 1 1 -20 17Z" fill="#23262b" stroke="#000" stroke-width="2"/>
+    <path d="M0 -14V14" stroke="#4a515b" stroke-width="5" stroke-linecap="round"/>
+    <path class="canal" d="M0 -14V14" stroke="#ffcf3f" stroke-width="5" stroke-linecap="round" opacity="0"/>
+    <path d="M-16 0H-5" stroke="#9aa3ad" stroke-width="3" stroke-linecap="round"/>
+    <text x="12" y="4" text-anchor="middle" class="t-chip">NPN</text>
+    <path class="rachadura" d="M-8 -12l7 8-6 5 8 9" stroke="#ff5148" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`,
+
+  mosfet: () => `
+    <path d="M0 -40V-20M-40 0H-24M0 40V20" ${PERNA}/>
+    <rect x="-24" y="-24" width="48" height="48" rx="6" ${SOMBRA} transform="translate(3 5)"/>
+    <rect x="-24" y="-30" width="48" height="14" rx="3" fill="url(#g-metal)" stroke="#6f7680"/>
+    <circle cx="0" cy="-24" r="3.5" fill="#5b626c"/>
+    <rect class="capa" x="-24" y="-18" width="48" height="42" rx="5" fill="#23262b" stroke="#000" stroke-width="2"/>
+    <path d="M4 -10V16" stroke="#4a515b" stroke-width="5" stroke-linecap="round"/>
+    <path class="canal" d="M4 -10V16" stroke="#ffcf3f" stroke-width="5" stroke-linecap="round" opacity="0"/>
+    <path d="M-8 -8V14" stroke="#9aa3ad" stroke-width="3" stroke-linecap="round"/>
+    <text x="0" y="-6" text-anchor="middle" class="t-chip" style="display:none">MOS</text>`,
+
   trilha: (p) => {
     const [w] = meiaExtensao({ ...p, rot: 0 });
-    const gnd = (p.props?.cor ?? 'gnd') === 'gnd';
+    const gnd = p.props?.terra || (p.props?.v === undefined && (p.props?.cor ?? 'gnd') === 'gnd');
+    const doze = (p.props?.v ?? 0) > 5;
+    const viva = p.props?.terra || p.props?.v !== undefined;
     return `
     <rect x="${-w}" y="-11" width="${2 * w}" height="22" rx="11" ${SOMBRA} transform="translate(2 4)"/>
-    <rect x="${-w}" y="-11" width="${2 * w}" height="22" rx="11" fill="${gnd ? '#2b79b3' : '#c9442f'}" stroke="${gnd ? '#134a73' : '#7d2414'}" stroke-width="1.5"/>
+    <rect x="${-w}" y="-11" width="${2 * w}" height="22" rx="11" fill="${gnd ? '#2b79b3' : doze ? '#d9822b' : '#c9442f'}" stroke="${gnd ? '#134a73' : doze ? '#7d4311' : '#7d2414'}" stroke-width="1.5"/>
+    ${viva && !gnd ? `<path d="M${w - 9} -8l-6 8h4l-2 8 7-10h-4z" fill="#fff" opacity=".9"/>` : ''}
     <path d="M${-w + 12} 0H${w - 12}" stroke="#fff" stroke-opacity=".35" stroke-width="2" stroke-dasharray="2 8" stroke-linecap="round"/>`;
   },
 };
@@ -186,12 +210,14 @@ export function rotuloDaPeca(peca) {
   const [w, h] = meiaExtensao(peca);
   let texto = peca.rotulo ?? '';
   if (peca.tipo === 'resistor') texto = textoResistor(peca.props?.r ?? 220);
-  if (peca.tipo === 'trilha') texto = (peca.props?.cor ?? 'gnd') === 'gnd' ? 'GND' : '+';
+  if (peca.tipo === 'trilha') {
+    texto = peca.props?.v !== undefined ? `+${peca.props.v} V` : peca.props?.terra || (peca.props?.cor ?? 'gnd') === 'gnd' ? 'GND' : '+';
+  }
   if (!texto && ['lampada', 'motor'].includes(peca.tipo) && peca.props?.vn === 12) texto = '12 V';
   if (!texto && peca.tipo === 'botao' && peca.props?.nf) texto = 'NF';
   if (!texto) return null;
   const emLinha = ['resistor', 'chave', 'botao'].includes(peca.tipo);
-  if (peca.tipo === 'trilha') return { texto, x: w + 8, y: 4, ancora: 'start', mono: true };
+  if (peca.tipo === 'trilha') return { texto, x: 0, y: (peca.props?.terra ? 26 : -17), ancora: 'middle', mono: true };
   if (emLinha) {
     return (peca.rot ?? 0) % 180 === 0
       ? { texto, x: 0, y: h + 16, ancora: 'middle', mono: peca.tipo === 'resistor' }
@@ -206,6 +232,17 @@ export function atualizarPeca(el, peca, obs) {
   const q = (s) => el.querySelector(s);
   switch (peca.tipo) {
     case 'fonte':
+      el.classList.toggle('desarmada', !!obs?.desarmada);
+      break;
+    case 'npn':
+      el.classList.toggle('queimado', !!peca.estado?.queimado);
+      q('.canal').setAttribute('opacity', peca.estado?.queimado ? '0' : obs?.nivel === 'on' ? '1' : obs?.nivel === 'fraco' ? '.45' : '0');
+      break;
+    case 'mosfet':
+      q('.canal').setAttribute('opacity', obs?.nivel === 'on' ? '1' : '0');
+      el.classList.toggle('solto', !!obs?.solto);
+      break;
+    case 'trilha':
       el.classList.toggle('desarmada', !!obs?.desarmada);
       break;
     case 'rele': {
