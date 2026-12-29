@@ -7,7 +7,7 @@
 import { CAPITULOS, FASES, LIBERA_PECA } from '../src/fases/index.js';
 import { MODELOS, pinosDe } from '../src/motor/modelos.js';
 import { simular, assentar } from '../src/motor/sim.js';
-import { avaliar, circuitoDaFase, aplicarPassos, proximoPasso, virarPeca } from '../src/motor/validar.js';
+import { definirPrograma, avaliar, circuitoDaFase, aplicarPassos, proximoPasso, virarPeca } from '../src/motor/validar.js';
 import { todosOsPinos, meiaExtensao } from '../src/pecas/geometria.js';
 
 const NIVEIS = new Set(['on', 'fraco', 'off', 'horario', 'anti', 'oscila', 'pisca', 'vivo']);
@@ -111,6 +111,7 @@ for (const fase of FASES) {
         if (!passo) break;
         if (passo.tipo === 'remover') c.fios = c.fios.filter((f) => f.id !== passo.fio);
         else if (passo.tipo === 'virar') virarPeca(c, passo.peca);
+        else if (passo.tipo === 'programa') definirPrograma(c, passo.peca, passo.regras);
         else c.fios.push({ id: 'dica' + n, de: passo.de, para: passo.para });
       }
       ok(n < 40 && avaliar(fase, c).ok, F, `seguir a dica passo a passo não resolve a fase (${rotulo})`);
@@ -132,7 +133,7 @@ for (const fase of FASES) {
 
   // Fases duplicadas: mesmas peças, mesmos fios iniciais e mesmos testes
   const assinatura = JSON.stringify([
-    fase.pecas.map((p) => [p.tipo, p.props ?? {}]).sort(), (fase.fios ?? []).map((f) => [f.de, f.para]).sort(), fase.testes ?? fase.sequencia,
+    fase.pecas.map((p) => [p.tipo, p.props ?? {}]).sort(), (fase.fios ?? []).map((f) => [f.de, f.para]).sort(), fase.testes ?? fase.sequencia, fase.programa ?? null,
   ]);
   ok(!assinaturas.has(assinatura), F, `fase duplicada de ${assinaturas.get(assinatura)}`);
   assinaturas.set(assinatura, F);
@@ -262,6 +263,65 @@ for (const cap of CAPITULOS) {
     [['a.y', 'r.a'], ['r.b', 'q.b'], ['q.e', 'g.p0'], ['v.p0', 'l.a'], ['l.b', 'q.c']]);
   r = assentar(c);
   ok(r.pecas.l.nivel === 'on' && r.falhas.length === 0, F, 'saída lógica com resistor e transistor deveria acender a lâmpada sem sobrecarga');
+}
+
+// ESP32: níveis de 3,3 V, pull-up interno, limite de tensão e de corrente, leitura analógica, PWM e o gerador de C++
+{
+  const F = 'motor';
+  const { rodar, gerarArduino, frase } = await import('../src/motor/esp32.js');
+  const mk = (pecas, fios) => ({ pecas: pecas.map((p) => ({ props: {}, estado: {}, ...p })), fios: fios.map(([de, para], i) => ({ id: 'f' + i, de, para })) });
+  const esp = (regras, esq = ['3v3', 'g34', 'g4', 'gnd'], dir = ['g2', 'g18', '5v']) => ({ id: 'e', tipo: 'esp32', props: { esq, dir, regras } });
+  const led = [{ id: 'r', tipo: 'resistor', props: { r: 220 } }, { id: 'l', tipo: 'led' }];
+  const fiosLed = (pino) => [[`e.${pino}`, 'r.a'], ['r.b', 'l.a'], ['l.k', 'e.gnd']];
+  let r = assentar(mk([esp([{ se: 'sempre', pino: 'g2', entao: 'liga' }]), ...led], fiosLed('g2')));
+  ok(r.pecas.l.nivel === 'on' && Math.abs(r.pecas.l.i - 0.0048) < 0.0006 && r.falhas.length === 0, F, 'LED vermelho com 220 Ω num GPIO em 3,3 V deveria acender com ~5 mA');
+  r = assentar(mk([esp([]), ...led], fiosLed('g2')));
+  ok(r.pecas.l.nivel === 'off', F, 'GPIO sem programa não deveria acender nada');
+  const comBotao = (se, fios) => mk([esp([{ se, pino: 'g2', entao: 'liga', senao: 'desliga' }]), ...led, { id: 'b', tipo: 'botao' }], [...fiosLed('g2'), ...fios]);
+  let c = comBotao('g4:baixo:pull', [['e.g4', 'b.a'], ['b.b', 'e.gnd']]);
+  ok(assentar(c).pecas.l.nivel === 'off', F, 'com pull-up interno e botão solto, o pino lê 1');
+  c.pecas.find((p) => p.id === 'b').estado.fechada = true;
+  r = assentar(c);
+  ok(r.pecas.l.nivel === 'on' && r.falhas.length === 0, F, 'com pull-up interno e botão no GND apertado, o pino lê 0');
+  c = comBotao('g4:alto', [['e.3v3', 'b.a'], ['b.b', 'e.g4']]);
+  ok(assentar(c).falhas.some((f) => f.tipo === 'entradaSolta'), F, 'entrada usada pelo programa e sem pull deveria acusar entrada solta');
+  c = comBotao('g4:alto', [['e.5v', 'b.a'], ['b.b', 'e.g4']]);
+  c.pecas.find((p) => p.id === 'b').estado.fechada = true;
+  ok(assentar(c).falhas.some((f) => f.tipo === 'sobretensao'), F, '5 V direto num GPIO deveria acusar tensão alta demais');
+  r = assentar(mk([esp([{ se: 'sempre', pino: 'g2', entao: 'liga' }]), { id: 'm', tipo: 'motor' }], [['e.g2', 'm.a'], ['m.b', 'e.gnd']]));
+  ok(r.falhas.some((f) => f.tipo === 'sobrecarga'), F, 'ventoinha direto num GPIO deveria acusar sobrecarga');
+  for (const [pwm, nivel] of [[25, 'fraco'], [75, 'on']]) {
+    r = assentar(mk([esp([{ se: 'sempre', pino: 'g18', entao: 'pwm:' + pwm }]), ...led], fiosLed('g18')));
+    ok(r.pecas.l.nivel === nivel && Math.abs(r.pecas.l.i - 0.0048 * pwm / 100) < 0.0004, F, `LED em PWM ${pwm}% deveria ficar "${nivel}" com corrente média proporcional`);
+  }
+  const pot = (pos, regras) => mk([esp(regras), ...led, { id: 'p', tipo: 'pot', estado: { pos } }], [...fiosLed('g18'), ['p.a', 'e.3v3'], ['p.w', 'e.g34'], ['p.b', 'e.gnd']]);
+  r = assentar(pot(1, []));
+  ok(Math.abs(r.pecas.e.leituras.g34.a - 2048) < 30, F, 'potenciômetro no meio deveria dar leitura analógica perto de 2048');
+  ok(assentar(pot(2, [{ se: 'sempre', pino: 'g18', entao: 'segue:g34' }])).pecas.l.nivel === 'on'
+    && assentar(pot(0, [{ se: 'sempre', pino: 'g18', entao: 'segue:g34' }])).pecas.l.nivel === 'off', F, 'saída que acompanha o potenciômetro deveria ir de apagado a aceso');
+  // regras: borda só conta no instante do toque
+  const ler = (d) => () => ({ d, a: 0 });
+  const toque = [{ se: 'g4:borda', pino: 'g2', entao: 'troca' }];
+  let m = rodar(toque, ler(0), 0, {}).mem;
+  let x = rodar(toque, ler(1), 0, m);
+  ok(x.out.g2 === 1, F, 'regra "a cada toque" deveria ligar no primeiro toque');
+  x = rodar(toque, ler(1), 0, x.mem);
+  ok(x.out.g2 === 1, F, 'regra "a cada toque" não pode trocar de novo enquanto o botão continua apertado');
+  x = rodar(toque, ler(1), 0, rodar(toque, ler(0), 0, x.mem).mem);
+  ok(x.out.g2 === 0, F, 'regra "a cada toque" deveria desligar no segundo toque');
+  const cod = gerarArduino([{ se: 'g4:baixo:pull', pino: 'g2', entao: 'liga', senao: 'pwm:25' }, { se: 'g34:>:2000', pino: 'g18', entao: 'pisca:500', senao: 'desliga' }]);
+  for (const trecho of ['pinMode(2, OUTPUT);', 'pinMode(4, INPUT_PULLUP);', 'digitalRead(4) == LOW', 'analogWrite(2, 64);', 'analogRead(34) > 2000', '(millis() / 500) % 2']) {
+    ok(cod.includes(trecho), F, `o C++ gerado deveria conter "${trecho}"`);
+  }
+  ok(cod.split('{').length === cod.split('}').length, F, 'o C++ gerado tem chaves desbalanceadas');
+  ok(frase({ se: 'g4:alto', pino: 'g2', entao: 'liga', senao: 'desliga' }) === 'SE GPIO4 lê 1 ENTÃO GPIO2 liga SENÃO desliga', F, 'frase da regra mudou');
+  // todo programa de referência do jogo vira C++ sem sobrar pino por configurar
+  for (const fase of FASES) {
+    for (const regras of Object.values(fase.solucao?.programa ?? {})) {
+      const codigo = gerarArduino(regras);
+      ok(regras.every((rg) => codigo.includes(`pinMode(${rg.pino.slice(1)}, OUTPUT);`)), fase.id, 'o C++ da solução não configura todas as saídas');
+    }
+  }
 }
 
 // Offline: tudo o que o jogo carrega precisa estar na lista do offline.json, senão ele não abre sem internet

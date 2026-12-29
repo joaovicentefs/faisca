@@ -1,7 +1,7 @@
 # Faísca
 
 Jogo web em português que ensina eletrônica ligando fios com o dedo, do liga/desliga até o ESP32.
-Estado atual: capítulos 1 (liga/desliga e lógica com chaves, 18 fases), 2 (relés, 15), 3 (diodos, transistores e MOSFETs, 15), 4 (portas lógicas, 15) e 5 (memória, tempo e sinais, 15), modo Bancada, som e PWA que funciona sem internet.
+Estado atual: capítulos 1 (liga/desliga e lógica com chaves, 18 fases), 2 (relés, 15), 3 (diodos, transistores e MOSFETs, 15), 4 (portas lógicas, 15), 5 (memória, tempo e sinais, 15) e 6 (ESP32 com programa em regras e código C++, 15), modo Bancada, som e PWA que funciona sem internet.
 
 **Jogar:** https://joaovicentefs.github.io/faisca/
 
@@ -72,7 +72,7 @@ Para uma peça nova: modelo elétrico em `src/motor/modelos.js` (com as primitiv
 
 ## O que ainda não existe
 
-Capítulos 6 e 7 (ESP32) e a trilha de peças de bancada.
+Capítulo 7 (prototipagem completa com ESP32) e a trilha de peças de bancada.
 O motor já simula peças com estado (relé), fases em sequência (selo) e o pico de bobina sem diodo.
 Transistor entra como mais um modelo com estado, capacitor pede passo de tempo, e o painel de regras
 do ESP32 é uma tela nova sobre o mesmo tabuleiro.

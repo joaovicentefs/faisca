@@ -7,6 +7,8 @@
 // Capítulos futuros (relé, transistor, capacitor, GPIO) entram como novos modelos
 // usando as mesmas primitivas mais um estado interno iterado pelo simulador.
 
+import { rodar, pinosDoPrograma, ehGpio } from './esp32.js';
+
 export const VF_LED = { vermelho: 2.0, amarelo: 2.0, verde: 2.1, azul: 3.0, branco: 3.0 };
 
 export const DT = 0.05;       // passo de tempo da simulação: 50 ms por tique
@@ -53,6 +55,10 @@ export const MODELOS = {
         falha: brilho > 2.5 ? 'queima' : null,
       };
     },
+    misturar: (a, b, d) => {
+      const brilho = b.brilho + d * (a.brilho - b.brilho);
+      return { brilho, nivel: brilho >= 0.6 ? 'on' : brilho >= 0.05 ? 'fraco' : 'off' };
+    },
   },
 
   resistor: {
@@ -81,6 +87,11 @@ export const MODELOS = {
         falha: i > I_LED_MAX ? 'queima' : null,
         queimado: !!p.estado?.queimado,
       };
+    },
+    // PWM: o LED pisca rápido demais para o olho, e o que se vê é a média entre ligado (a) e desligado (b).
+    misturar: (a, b, d) => {
+      const i = b.i + d * (a.i - b.i);
+      return { i, brilho: Math.min(1, i / 0.013), nivel: i >= I_LED_ACESO ? 'on' : i >= I_LED_FRACO ? 'fraco' : 'off' };
     },
   },
 
@@ -153,6 +164,12 @@ export const MODELOS = {
       const vn = p.props?.vn ?? 5;
       const liga = Math.abs(v) >= 0.4 * vn;
       return { i: I[0], inom: vn / (40 * (vn / 5) ** 2), v, giro: v / vn, nivel: liga ? 'on' : 'off', sentido: liga ? (v > 0 ? 'horario' : 'anti') : null };
+    },
+    // PWM: a ventoinha gira na proporção do tempo ligado
+    misturar: (a, b, d) => {
+      const giro = b.giro + d * (a.giro - b.giro);
+      const g = Math.abs(giro);
+      return { giro, nivel: g >= 0.6 ? 'on' : g >= 0.15 ? 'fraco' : 'off', sentido: g >= 0.15 ? (giro > 0 ? 'horario' : 'anti') : null };
     },
   },
 
@@ -326,6 +343,52 @@ export const MODELOS = {
     evoluir: evoluirLogica,
   },
 
+  pot: {
+    nome: 'Potenciômetro',
+    pinos: ['a', 'w', 'b'],
+    entrada: 'n3',
+    // Trilha de 10 kΩ com um cursor (w) que desliza: estado.pos 0 = mínimo, 1 = meio, 2 = máximo.
+    // Com "a" no + e "b" no GND, a tensão no cursor sobe conforme o botão gira.
+    elementos: (p) => {
+      const k = [0.01, 0.5, 0.99][p.estado?.pos ?? 0];
+      return [{ t: 'R', a: 'a', b: 'w', g: 1 / (10000 * (1 - k)) }, { t: 'R', a: 'w', b: 'b', g: 1 / (10000 * k) }];
+    },
+    observar: (p, V) => ({ v: V.w, nivel: 'on' }),
+  },
+
+  esp32: {
+    nome: 'ESP32',
+    pinos: (p) => [...(p.props?.esq ?? []), ...(p.props?.dir ?? [])],
+    temporal: (p) => (p.props?.regras ?? []).some((r) => `${r.entao}|${r.senao}`.includes('pisca')),
+    // saídas em PWM parcial: o simulador resolve a fase ligada e a desligada e mistura (ver assentar)
+    dutyParcial: (p) => Object.values(p.estado?.out ?? {}).filter((d) => d > 0 && d < 1),
+    elementos: (p) => planoEsp(p).map((x) => x.el),
+    observar: (p, V, I, viv) => {
+      const plano = planoEsp(p);
+      const { saidas, entradas } = pinosDoPrograma(p.props?.regras);
+      const leituras = {};
+      let falha = null;
+      for (const pino of pinosDe(p)) {
+        if (!ehGpio(pino)) continue;
+        const v = V[pino] ?? 0;
+        leituras[pino] = { v, d: v > 1.65 ? 1 : 0, a: Math.max(0, Math.min(4095, Math.round((v / 3.3) * 4095))), vivo: !!viv?.[pino] };
+        if (v > 3.6 || v < -0.3) falha = 'sobretensao';
+      }
+      plano.forEach((x, k) => {
+        const i = Math.abs(I[k] ?? 0);
+        if (!falha && ((x.papel === 'saida' && i > 0.03) || (x.papel === 'fonte' && i > 0.5))) falha = 'sobrecarga';
+      });
+      for (const [pino, e] of entradas) if (!falha && !e.pull && leituras[pino] && !leituras[pino].vivo) falha = 'entradaSolta';
+      return { leituras, out: p.estado?.out ?? {}, saidas: [...saidas], nivel: 'on', falha };
+    },
+    evoluir: (p, obs) => {
+      const r = rodar(p.props?.regras, (pino) => obs.leituras[pino] ?? { d: 0, a: 0 }, p.estado?.t ?? 0, p.estado?.mem);
+      const prog = JSON.stringify(r);
+      return prog !== p.estado?.prog ? { out: r.out, mem: r.mem, prog } : null;
+    },
+    aoTique: (p) => ({ t: (p.estado?.t ?? 0) + DT }),
+  },
+
   trilha: {
     nome: 'Trilha',
     pinos: (p) => Array.from({ length: p.props?.n ?? 3 }, (_, i) => 'p' + i),
@@ -342,6 +405,23 @@ export const MODELOS = {
   },
 };
 
+// Elementos elétricos do ESP32, pino a pino: fontes de 3,3 V e 5 V, GND, saídas (0 V ou 3,3 V, fracas) e pull-ups internos.
+function planoEsp(p) {
+  const { saidas, entradas } = pinosDoPrograma(p.props?.regras);
+  const plano = [];
+  for (const pino of pinosDe(p)) {
+    if (pino === '3v3') plano.push({ pino, papel: 'fonte', el: { t: 'V', p: pino, n: '#', v: 3.3, r: 0.5, imax: 0.8 } });
+    else if (pino === '5v') plano.push({ pino, papel: 'fonte', el: { t: 'V', p: pino, n: '#', v: 5, r: 0.5, imax: 1 } });
+    else if (pino.startsWith('gnd')) plano.push({ pino, papel: 'gnd', el: { t: 'R', a: pino, b: '#', g: 1000 } });
+    else if (saidas.has(pino)) {
+      const d = p.estado?.out?.[pino] ?? 0;
+      const alto = d >= 1 || (d > 0 && p.estado?.fase !== 'baixa');
+      plano.push({ pino, papel: 'saida', el: { t: 'V', p: pino, n: '#', v: alto ? 3.3 : 0, r: 40, imax: 1 } });
+    } else if (entradas.get(pino)?.pull) plano.push({ pino, papel: 'pull', el: { t: 'V', p: pino, n: '#', v: 3.3, r: 45000, imax: 1 } });
+  }
+  return plano;
+}
+
 export function pinosDe(peca) {
   const m = MODELOS[peca.tipo];
   if (!m) throw new Error('Peça desconhecida: ' + peca.tipo);
@@ -353,6 +433,7 @@ export function definirEntrada(peca, valor) {
   const tipo = MODELOS[peca.tipo].entrada;
   if (tipo === 'bool') peca.estado = { ...peca.estado, fechada: !!valor };
   else if (tipo === 'ab') peca.estado = { ...peca.estado, pos: valor === 'b' ? 'b' : 'a' };
+  else if (tipo === 'n3') peca.estado = { ...peca.estado, pos: Math.max(0, Math.min(2, Number(valor) || 0)) };
   else throw new Error(`Peça ${peca.id} (${peca.tipo}) não é uma entrada`);
 }
 
@@ -360,5 +441,6 @@ export function lerEntrada(peca) {
   const tipo = MODELOS[peca.tipo].entrada;
   if (tipo === 'bool') return !!peca.estado?.fechada;
   if (tipo === 'ab') return peca.estado?.pos === 'b' ? 'b' : 'a';
+  if (tipo === 'n3') return peca.estado?.pos ?? 0;
   return undefined;
 }

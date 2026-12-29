@@ -414,3 +414,26 @@ ol, ul { padding: 0; list-style: none; }
 /* PWA: estado do jogo guardado e dica de instalação */
 .pe .offline { font-size: 13px; line-height: 1.35; color: var(--suave); max-width: 40ch; }
 .pe #offline-estado { color: var(--ok); font-weight: 600; }
+
+/* capítulo 6: ESP32 e painel de programa */
+.t-esp { font: 700 9.5px var(--f-mono); fill: #e7f2ee; }
+.t-esp.forca { fill: #ffcf3f; }
+.t-esp.nome { font-size: 9px; fill: #2b3038; letter-spacing: .08em; }
+.t-esp.chave { font-size: 10px; fill: #16302b; }
+.p-esp32 { cursor: pointer; }
+.p-esp32.sem-programa .selo-prog { animation: pisca 1s steps(2) infinite; }
+.p-esp32.falha > .corpo > rect:nth-of-type(2) { stroke: var(--erro); stroke-width: 3; }
+.btn-programa { position: absolute; left: calc(var(--sl) + 10px); top: 10px; min-height: 44px; padding: 8px 16px; border-radius: 14px; background: var(--faisca); color: var(--tinta); font: 700 16px var(--f-texto); box-shadow: 0 3px 0 #a37f10; }
+.btn-programa:active { transform: translateY(2px); box-shadow: 0 1px 0 #a37f10; }
+.programa h2 { margin-bottom: 4px; }
+.programa .explica { font-size: 14px; line-height: 1.35; color: #4a5c57; margin-bottom: 12px; }
+.regra { display: grid; gap: 6px; padding: 10px; border-radius: 14px; background: rgba(22, 48, 43, .08); margin-bottom: 10px; }
+.regra .linha { display: grid; grid-template-columns: 62px minmax(0, 1fr); gap: 8px; align-items: center; }
+.regra .linha.dupla { grid-template-columns: 62px minmax(0, 1fr) minmax(0, 1.2fr); }
+.regra .rot { font: 700 12px var(--f-mono); color: #4a5c57; }
+.regra select { width: 100%; min-height: 44px; padding: 6px 10px; border-radius: 10px; border: 2px solid var(--tinta); background: #fffaf0; color: var(--tinta); font: 600 15px var(--f-texto); }
+.regra .tirar { justify-self: end; min-height: 36px; padding: 4px 12px; border-radius: 10px; font: 600 13px var(--f-texto); color: #8f1d17; background: rgba(255, 59, 48, .12); }
+.codigo { margin: 10px 0 0; border-radius: 14px; background: #0c1614; color: #d9f2e8; overflow: hidden; }
+.codigo figcaption { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 8px 0 12px; font: 700 11px var(--f-mono); color: var(--faisca); }
+.codigo figcaption button { min-height: 36px; padding: 4px 12px; border-radius: 10px; background: rgba(255, 255, 255, .12); color: #fff; font: 600 13px var(--f-texto); }
+.codigo pre { margin: 0; padding: 8px 12px 12px; font: 500 12px/1.45 var(--f-mono); overflow-x: auto; white-space: pre; text-align: left; -webkit-user-select: text; user-select: text; }

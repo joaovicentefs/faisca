@@ -1,6 +1,7 @@
 // Desenho das peças em SVG. Cada peça é estilizada mas reconhecível, com profundidade sutil.
 // As funções devolvem marcação em coordenadas locais (centro da peça em 0,0, sem rotação).
 import { meiaExtensao } from '../pecas/geometria.js';
+import { siglaPino, ehGpio } from '../motor/esp32.js';
 
 export const COR_LED = { vermelho: '#ff5148', verde: '#3fe07a', azul: '#4aa8ff', amarelo: '#ffd23f', branco: '#eef3ff' };
 
@@ -82,6 +83,37 @@ const CORPOS = {
     <text x="22" y="24" text-anchor="middle" class="t-ff">Q</text><path d="M17 12H27" stroke="${TINTA}" stroke-width="1.8" stroke-linecap="round"/>
     <rect x="-10" y="-12" width="20" height="22" rx="4" fill="${TINTA}"/>
     <text class="t-bit" x="0" y="5" text-anchor="middle">0</text>`,
+
+  pot: () => `
+    <path d="M-36 40V26M0 40V26M36 40V26" ${PERNA}/>
+    <rect x="-40" y="-2" width="80" height="30" rx="6" ${SOMBRA} transform="translate(3 5)"/>
+    <rect x="-40" y="-2" width="80" height="30" rx="6" fill="#2a4a78" stroke="#12233d" stroke-width="2"/>
+    <circle cy="-8" r="27" ${SOMBRA} transform="translate(3 5)"/>
+    <circle cy="-8" r="27" fill="#3a3f47" stroke="#12161b" stroke-width="2"/>
+    <path d="M-19 9A27 27 0 1 1 19 9" fill="none" stroke="#6f7680" stroke-width="2" stroke-dasharray="2 5"/>
+    <g class="botao-pot"><circle cy="-8" r="17" fill="url(#g-metal)" stroke="#5b626c" stroke-width="1.5"/>
+      <path d="M0 -8V-22" stroke="#12161b" stroke-width="4" stroke-linecap="round"/></g>`,
+
+  esp32: (p) => {
+    const esq = p.props?.esq ?? [], dir = p.props?.dir ?? [];
+    const linhas = Math.max(esq.length, dir.length);
+    const h = (linhas - 1) * 40;
+    const y = (i) => (i - (linhas - 1) / 2) * 40;
+    const pino = (nome, i, lado) => `
+      <path d="M${lado * 66} ${y(i)}H${lado * 50}" ${PERNA}/>
+      <rect x="${lado * 50 - 6}" y="${y(i) - 6}" width="12" height="12" rx="2" fill="#0b0d10" stroke="#c9a24a" stroke-width="1.5"/>
+      ${ehGpio(nome) ? `<circle class="ind" data-pino="${nome}" cx="${lado * 50}" cy="${y(i)}" r="3.2" fill="#3a3f47"/>` : ''}
+      <text x="${lado * 39}" y="${y(i) + 3.5}" text-anchor="${lado < 0 ? 'start' : 'end'}" class="t-esp${ehGpio(nome) ? '' : ' forca'}">${siglaPino(nome)}</text>`;
+    return `
+    <rect x="-52" y="${-h / 2 - 28}" width="104" height="${h + 56}" rx="8" ${SOMBRA} transform="translate(4 6)"/>
+    <rect x="-52" y="${-h / 2 - 28}" width="104" height="${h + 56}" rx="8" fill="#1f2a33" stroke="#0b0d10" stroke-width="2"/>
+    <rect x="-11" y="${h / 2 + 16}" width="22" height="14" rx="2.5" fill="url(#g-metal)" stroke="#6f7680"/>
+    <rect x="-13" y="${-h / 2 - 20}" width="26" height="${Math.max(46, h * 0.55)}" rx="3" fill="url(#g-metal)" stroke="#6f7680"/>
+    <path d="M-8 ${-h / 2 - 24}h4v-3h4v3h4v-3h4" fill="none" stroke="#c9a24a" stroke-width="1.6"/>
+    <text x="0" y="${-h / 2 - 20 + Math.max(46, h * 0.55) / 2}" text-anchor="middle" class="t-esp nome" transform="rotate(-90 0 ${-h / 2 - 20 + Math.max(46, h * 0.55) / 2})" dy="3">ESP32</text>
+    <g class="selo-prog" transform="translate(0 ${h / 2 + 2})"><rect x="-13" y="-8" width="26" height="15" rx="4" fill="#ffcf3f"/><text x="0" y="3.5" text-anchor="middle" class="t-esp chave">{ }</text></g>
+    ${esq.map((n, i) => pino(n, i, -1)).join('')}${dir.map((n, i) => pino(n, i, 1)).join('')}`;
+  },
 
   chave01: () => `
     <path d="M0 30V20" ${PERNA}/>
@@ -311,7 +343,7 @@ export function rotuloDaPeca(peca) {
   if (!texto && peca.tipo === 'botao' && peca.props?.nf) texto = 'NF';
   if (!texto) return null;
   if (peca.tipo === 'ledlog') return { texto, x: 0, y: 46, ancora: 'middle' };
-  if (peca.tipo === 'ldr' && texto) return (peca.rot ?? 0) % 180 === 0 ? { texto, x: 0, y: 40, ancora: 'middle' } : { texto, x: 30, y: 14, ancora: 'start' };
+  if (peca.tipo === 'ldr' && texto) return (peca.rot ?? 0) % 180 === 0 ? { texto, x: 0, y: 40, ancora: 'middle' } : { texto, x: 30, y: -16, ancora: 'start' };
   const emLinha = ['resistor', 'chave', 'botao'].includes(peca.tipo);
   if (peca.tipo === 'trilha') return { texto, x: 0, y: (peca.props?.terra ? 26 : -17), ancora: 'middle', mono: true };
   if (emLinha) {
@@ -329,6 +361,21 @@ export function atualizarPeca(el, peca, obs) {
   switch (peca.tipo) {
     case 'fonte':
       el.classList.toggle('desarmada', !!obs?.desarmada);
+      break;
+    case 'pot':
+      q('.botao-pot').setAttribute('transform', `rotate(${[-130, 0, 130][peca.estado?.pos ?? 0]} 0 -8)`);
+      break;
+    case 'esp32':
+      for (const ind of el.querySelectorAll('.ind')) {
+        const pino = ind.dataset.pino;
+        const saida = obs?.saidas?.includes(pino);
+        const d = saida ? (obs.out?.[pino] ?? 0) : 0;
+        const lendo = !saida && obs?.leituras?.[pino]?.vivo && obs.leituras[pino].d;
+        ind.setAttribute('fill', d > 0 ? '#ffcf3f' : lendo ? '#3fe07a' : '#3a3f47');
+        ind.setAttribute('opacity', d > 0 ? String(Math.max(0.45, d)) : '1');
+      }
+      el.classList.toggle('sem-programa', !(peca.props?.regras?.length));
+      el.classList.toggle('falha', !!obs?.falha);
       break;
     case 'capacitor': {
       const h = 58 * (obs?.carga ?? 0);

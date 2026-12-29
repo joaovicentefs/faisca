@@ -47,8 +47,20 @@ export function aplicarPassos(circ, passos) {
   let n = c.fios.length;
   for (const [de, para] of passos.ligar ?? []) c.fios.push({ id: 's' + ++n, de, para });
   for (const id of passos.virar ?? []) virarPeca(c, id);
+  // programa do ESP32: { idDaPeca: [regras] }
+  for (const [id, regras] of Object.entries(passos.programa ?? {})) definirPrograma(c, id, regras);
   return c;
 }
+
+// Troca o programa de um ESP32 e zera o que ele lembrava (saídas, leituras anteriores, relógio).
+export function definirPrograma(circ, id, regras) {
+  const p = circ.pecas.find((q) => q.id === id);
+  if (!p) throw new Error(`Não existe a peça ${id} para programar`);
+  p.props = { ...p.props, regras: regras.map((r) => ({ ...r })) };
+  p.estado = {};
+}
+export const mesmoPrograma = (a = [], b = []) => JSON.stringify(a.map(limpa)) === JSON.stringify(b.map(limpa));
+const limpa = (r) => ({ se: r.se ?? 'sempre', pino: r.pino, entao: r.entao, senao: (r.se ?? 'sempre') === 'sempre' || String(r.se).includes(':borda') ? undefined : (r.senao ?? 'desliga') });
 
 // Uma saída confere com o esperado? ('horario' e 'anti' olham o sentido do motor.)
 export function confere(obs, esperado) {
@@ -105,7 +117,7 @@ export function entradasPorPasso(fase) {
   const atual = {};
   for (const id of fase.entradas ?? []) {
     const p = fase.pecas.find((q) => q.id === id);
-    atual[id] = MODELOS_ENTRADA_AB.has(p.tipo) ? 'a' : false;
+    atual[id] = MODELOS_ENTRADA_AB.has(p.tipo) ? 'a' : p.tipo === 'pot' ? 0 : false;
   }
   return fase.sequencia.map((passo) => ({ ...Object.assign(atual, passo.quando) }));
 }
@@ -162,6 +174,9 @@ export function proximoPasso(fase, circ) {
     if ((agora?.rot ?? 0) === (inicial?.rot ?? 0)) return { tipo: 'virar', peca: id };
   }
   for (const [de, para] of sol.ligar ?? []) if (!tem(de, para)) return { tipo: 'ligar', de, para };
+  for (const [id, regras] of Object.entries(sol.programa ?? {})) {
+    if (!mesmoPrograma(circ.pecas.find((p) => p.id === id)?.props?.regras, regras)) return { tipo: 'programa', peca: id, regras };
+  }
   // tudo que a solução pede já está lá: se ainda não passa, sobra algum fio a mais
   const pedidos = [...(fase.fios ?? []).map((f) => [f.de, f.para]), ...(sol.ligar ?? [])];
   const sobra = circ.fios.find((f) => !f.fixo && !pedidos.some(([a, b]) => mesmoFio(f, a, b)));

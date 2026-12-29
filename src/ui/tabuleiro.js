@@ -2,7 +2,7 @@
 // (puxar fio com encaixe magnético, tocar peças, pan, zoom com pinça, desfazer/refazer).
 import { simular, assentar, avancar, temTempo, DT } from '../motor/sim.js';
 import { MODELOS, definirEntrada } from '../motor/modelos.js';
-import { mesmoFio, virarPeca } from '../motor/validar.js';
+import { mesmoFio, virarPeca, definirPrograma } from '../motor/validar.js';
 import { todosOsPinos, meiaExtensao } from '../pecas/geometria.js';
 import { corpoDaPeca, rotuloDaPeca, atualizarPeca } from './desenho.js';
 import { som, continuo } from './som.js';
@@ -14,7 +14,7 @@ const K_MIN = 0.4, K_MAX = 2.6;
 
 const VALORES_R = [100, 220, 1000, 10000];
 const CORES_LED = ['vermelho', 'verde', 'azul', 'amarelo'];
-const PADRAO = { capacitor: { c: 100 }, resistor: { r: 220 }, led: { cor: 'vermelho' }, trilha: { n: 4, passo: 60, cor: 'gnd' } };
+const PADRAO = { esp32: { esq: ['3v3', 'g34', 'g4', 'gnd'], dir: ['g2', 'g18', 'g5', '5v'], regras: [] }, capacitor: { c: 100 }, resistor: { r: 220 }, led: { cor: 'vermelho' }, trilha: { n: 4, passo: 60, cor: 'gnd' } };
 
 export function criarTabuleiro(svg, cb = {}) {
   svg.innerHTML = `
@@ -240,6 +240,15 @@ export function criarTabuleiro(svg, cb = {}) {
     }
     st.flutuaAvisado = flutua;
 
+    const tensao = res.falhas.some((f) => f.tipo === 'sobretensao');
+    if (tensao && !st.tensaoAvisada && motivo !== 'carga') {
+      som.curto();
+      cb.aoAviso?.('Tensão alta demais num pino do ESP32! Ele só aguenta 3,3 V: 5 V direto queima a entrada.', 'erro');
+    }
+    st.tensaoAvisada = tensao;
+    const solta = res.falhas.some((f) => f.tipo === 'entradaSolta');
+    if (solta && !st.soltaAvisada && motivo !== 'carga') cb.aoAviso?.('Entrada do ESP32 solta: sem pull-up nem pull-down ela lê qualquer coisa.', 'erro');
+    st.soltaAvisada = solta;
     const invertido = res.falhas.some((f) => f.tipo === 'invertido');
     if (invertido && !st.invertidoAvisado) cb.aoAviso?.('Capacitor ao contrário! O lado da faixa clara é o negativo e vai para o GND.', 'erro');
     st.invertidoAvisado = invertido;
@@ -249,7 +258,7 @@ export function criarTabuleiro(svg, cb = {}) {
 
     const sobre = res.falhas.some((f) => f.tipo === 'sobrecarga');
     if (sobre && !st.sobreAvisado && motivo !== 'carga') {
-      cb.aoAviso?.('Saída lógica sobrecarregada: ela só manda sinal. Não ligue em carga, no GND, no + ou em outra saída.', 'erro');
+      cb.aoAviso?.('Saída sobrecarregada: pino de chip só manda sinal. Para carga, use um transistor; e nunca ligue no GND, no + ou em outra saída.', 'erro');
     }
     st.sobreAvisado = sobre;
 
@@ -387,7 +396,13 @@ export function criarTabuleiro(svg, cb = {}) {
       recalcular('trocar');
       return;
     }
-    if (p.tipo === 'chave' || p.tipo === 'chave01' || p.tipo === 'ldr') {
+    // nas fases, tocar na placa abre o programa; na Bancada, seleciona (o programa abre pelo botão)
+    if (p.tipo === 'esp32' && !st.livre) { som.toque(); cb.aoProgramar?.(p); return; }
+    if (p.tipo === 'pot') {
+      p.estado.pos = ((p.estado.pos ?? 0) + 1) % 3;
+      som.chave(p.estado.pos > 0);
+      recalcular('entrada');
+    } else if (p.tipo === 'chave' || p.tipo === 'chave01' || p.tipo === 'ldr') {
       p.estado.fechada = !p.estado.fechada;
       som.chave(p.estado.fechada);
       recalcular('entrada');
@@ -796,7 +811,7 @@ export function criarTabuleiro(svg, cb = {}) {
     reiniciar() {
       for (const p of st.circ.pecas) {
         const tipo = MODELOS[p.tipo].entrada;
-        p.estado = tipo === 'bool' ? { fechada: false } : tipo === 'ab' ? { pos: 'a' } : {};
+        p.estado = tipo === 'bool' ? { fechada: false } : tipo === 'ab' ? { pos: 'a' } : tipo === 'n3' ? { pos: 0 } : {};
       }
       st.circ.t = 0;
       st.pausado = false;
@@ -806,12 +821,20 @@ export function criarTabuleiro(svg, cb = {}) {
     apagarFioSelecionado() { if (st.selFio) removerFio(st.selFio); },
     destacarFoco(forte) { svg.classList.toggle('dica-extra', forte); },
     mostrarPasso(passo) { st.passo = passo ?? null; marcarPinos(); },
+    // Grava o programa de um ESP32 (vindo do painel de regras ou da dica) e simula de novo.
+    programar(id, regras) {
+      registrar();
+      definirPrograma(st.circ, id, regras);
+      som.encaixe();
+      recalcular('programa');
+    },
     // "Fazer por mim": executa o passo da dica como se o jogador tivesse feito o gesto.
     executarPasso(passo) {
       if (!passo) return;
       if (passo.tipo === 'ligar') ligar(passo.de, passo.para);
       else if (passo.tipo === 'remover') removerFio(passo.fio);
       else if (passo.tipo === 'virar') { const p = peca(passo.peca); if (p) tocarPeca(p); }
+      else if (passo.tipo === 'programa') this.programar(passo.peca, passo.regras);
     },
 
     // Modo Bancada

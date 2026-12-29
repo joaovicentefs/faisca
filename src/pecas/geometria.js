@@ -24,6 +24,7 @@ export const GEOMETRIA = {
   botao01:    { meia: [28, 30], pinos: { y: { x: 0, y: 30, dir: BAIXO } } },
   flipflop:   { meia: [40, 44], pinos: {
     d: { x: -20, y: -44, dir: CIMA }, ck: { x: 20, y: -44, dir: CIMA }, q: { x: -20, y: 44, dir: BAIXO }, nq: { x: 20, y: 44, dir: BAIXO } } },
+  pot:        { meia: [40, 40], pinos: { a: { x: -36, y: 40, dir: BAIXO, rotulo: '+' }, w: { x: 0, y: 40, dir: BAIXO }, b: { x: 36, y: 40, dir: BAIXO, rotulo: '−' } } },
   chave01:    { meia: [28, 30], pinos: { y: { x: 0, y: 30, dir: BAIXO } } },
   ledlog:     { meia: [22, 34], pinos: { a: { x: 0, y: -34, dir: CIMA } } },
   inversor:   { meia: [28, 40], pinos: { a: { x: 0, y: -40, dir: CIMA }, y: { x: 0, y: 40, dir: BAIXO } } },
@@ -47,6 +48,15 @@ export function pinoLocal(peca, pino) {
     const i = Number(pino.slice(1));
     return { x: (i - (n - 1) / 2) * passo, y: 0, dir: LIVRE };
   }
+  if (peca.tipo === 'esp32') {
+    // pinos em duas colunas, de cima para baixo: props.esq à esquerda, props.dir à direita
+    const esq = peca.props?.esq ?? [], dir = peca.props?.dir ?? [];
+    const linhas = Math.max(esq.length, dir.length);
+    const lado = esq.includes(pino) ? -1 : 1;
+    const i = (lado < 0 ? esq : dir).indexOf(pino);
+    if (i < 0) throw new Error(`Pino ${pino} não existe neste ESP32`);
+    return { x: lado * 66, y: (i - (linhas - 1) / 2) * 40, dir: lado < 0 ? ESQ : DIR };
+  }
   const g = GEOMETRIA[peca.tipo]?.pinos[pino];
   if (!g) throw new Error(`Pino ${pino} não existe em ${peca.tipo}`);
   return g;
@@ -66,6 +76,11 @@ export function meiaExtensao(peca) {
     const passo = peca.props?.passo ?? 60;
     const w = ((n - 1) * passo) / 2 + 22;
     return (peca.rot ?? 0) % 180 === 0 ? [w, 14] : [14, w];
+  }
+  if (peca.tipo === 'esp32') {
+    const linhas = Math.max(peca.props?.esq?.length ?? 0, peca.props?.dir?.length ?? 0);
+    const w = 66, h = ((linhas - 1) * 40) / 2 + 30;
+    return (peca.rot ?? 0) % 180 === 0 ? [w, h] : [h, w];
   }
   const [w, h] = GEOMETRIA[peca.tipo].meia;
   return (peca.rot ?? 0) % 180 === 0 ? [w, h] : [h, w];

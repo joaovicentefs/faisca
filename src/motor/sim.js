@@ -170,6 +170,23 @@ const V_PICO = 50;   // acima disso, o pico da bobina é tratado como falha
 // Altera o estado interno das peças (relé armado, corrente anterior da bobina) e devolve
 // o resultado final com a lista de eventos (cliques, oscilação, pico de tensão).
 export function assentar(circ) {
+  const res = assentarNucleo(circ);
+  // PWM: resolve de novo com as saídas parciais em nível baixo e mistura as duas fases pelo tempo ligado.
+  const duties = circ.pecas.flatMap((p) => MODELOS[p.tipo].dutyParcial?.(p) ?? []);
+  if (duties.length) {
+    const d = duties.reduce((s, x) => s + x, 0) / duties.length;
+    const baixa = { pecas: circ.pecas.map((p) => ({ ...p, estado: { ...p.estado, fase: 'baixa' } })), fios: circ.fios, t: circ.t };
+    const rb = assentarNucleo(baixa);
+    for (const p of circ.pecas) {
+      const misturar = MODELOS[p.tipo].misturar;
+      if (misturar && rb.pecas[p.id]) Object.assign(res.pecas[p.id], misturar(res.pecas[p.id], rb.pecas[p.id], d));
+    }
+    res.pwm = d;
+  }
+  return res;
+}
+
+function assentarNucleo(circ) {
   const eventos = [];
   const trocas = {};
   const ultima = {};   // última corrente não nula de cada bobina, para saber o sentido do pico

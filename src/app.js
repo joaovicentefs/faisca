@@ -3,6 +3,7 @@ import { FASES, CAPITULOS, ROTEIRO, LIBERA_PECA } from './fases/index.js';
 import { avaliar, circuitoDaFase, linhaAtual, confere, entradasPorPasso, picoVale, falhasQueValem, proximoPasso } from './motor/validar.js';
 import { lerEntrada } from './motor/modelos.js';
 import { MODELOS } from './motor/modelos.js';
+import { ehGpio, numPino, nomePino, textoCond, textoAcao, frase, gerarArduino } from './motor/esp32.js';
 import { meiaExtensao } from './pecas/geometria.js';
 import { criarTabuleiro } from './ui/tabuleiro.js';
 import { COR_LED, DEFS, corpoDaPeca } from './ui/desenho.js';
@@ -31,7 +32,7 @@ const estrelas = (n, classe = '') => `<span class="estrelas ${classe}" aria-labe
 const PALAVRA = {
   lampada: { on: 'acesa', fraco: 'fraca', off: 'apagada' },
   led: { on: 'aceso', fraco: 'fraco', off: 'apagado' },
-  motor: { on: 'girando', fraco: 'devagar', off: 'parado', horario: 'girando para a direita', anti: 'girando para a esquerda' },
+  motor: { on: 'girando', fraco: 'girando devagar', off: 'sem girar', horario: 'girando para a direita', anti: 'girando para a esquerda' },
   rele: { on: 'armado', off: 'solto', oscila: 'vibrando' },
   buzzer: { on: 'tocando', fraco: 'baixo', off: 'mudo' },
   ledlog: { on: 'acesa', off: 'apagada' },
@@ -43,6 +44,7 @@ const ENTRADA = {
   chave: (v) => (v ? 'ligada' : 'desligada'),
   botao: (v) => (v ? 'apertado' : 'solto'),
   chave01: (v) => (v ? 'em 1' : 'em 0'),
+  pot: (v) => ['no mínimo', 'no meio', 'no máximo'][v] ?? 'no mínimo',
   botao01: (v) => (v ? 'apertado' : 'solto'),
   ldr: (v) => (v ? 'tampado' : 'no claro'),
   comutadora: (v) => (v === 'b' ? 'em B' : 'em A'),
@@ -65,7 +67,7 @@ let tRef = 0;          // instante (no relógio da simulação) em que o passo a
 let atualizacaoPendente = false;   // saiu versão nova: recarrega quando o jogador estiver na tela inicial
 
 const tab = criarTabuleiro($('#tab'), {
-  aoMudar, aoAviso: mostrarAviso, aoSelecionar: desenharFerramentas,
+  aoMudar, aoAviso: mostrarAviso, aoSelecionar: desenharFerramentas, aoProgramar: (p) => abrirPrograma(p.id),
   aoSelecionarFio: (id) => { $('#btn-apagar-fio').hidden = !id; if (id) esconderAviso(); },
 });
 
@@ -184,6 +186,7 @@ function entradasBatem(circ, esperado) {
 }
 
 function aoMudar(res, motivo) {
+  $('#btn-programa').hidden = !tab.circuito().pecas.some((p) => p.tipo === 'esp32');
   $('#btn-desfazer').disabled = !tab.podeDesfazer();
   $('#btn-refazer').disabled = !tab.podeRefazer();
   // Na primeira vez que o jogador liga um fio, conta como se apaga um.
@@ -199,7 +202,7 @@ function aoMudar(res, motivo) {
   if (modo !== 'fase' || !fase) return;
   const circ = tab.circuito();
   if (usouDica && motivo !== 'entrada' && motivo !== 'tempo') atualizarPasso();
-  if (['fio', 'desfazer', 'refazer', 'trocar', 'queima'].includes(motivo)) { vistos.clear(); linhaErro = -1; }
+  if (['fio', 'desfazer', 'refazer', 'trocar', 'queima', 'programa'].includes(motivo)) { vistos.clear(); linhaErro = -1; }
   const agora = tab.tempo();
   if (motivo !== 'tempo') tRef = agora;
   const av = avaliar(fase, circ, { leve: true });
@@ -295,6 +298,8 @@ function explicar(teste, res, circ) {
     return 'Tem peça queimada. Toque nela para trocar e corrija o que deixou passar corrente ou tensão demais.';
   }
   if (res.falhas.some((f) => f.tipo === 'quente')) return 'O resistor está torrando. Ele não pode ficar sozinho entre o + e o GND.';
+  if (res.falhas.some((f) => f.tipo === 'sobretensao')) return 'Tem mais de 3,3 V chegando num pino do ESP32. Baixe a tensão com dois resistores (divisor) antes de entrar.';
+  if (res.falhas.some((f) => f.tipo === 'entradaSolta')) return 'Uma entrada do ESP32 está solta. Use um resistor de pull-down até o GND ou o pull-up interno.';
   if (res.falhas.some((f) => f.tipo === 'invertido')) return 'O capacitor está ao contrário. O lado da faixa clara (−) vai para o GND.';
   if (res.falhas.some((f) => f.tipo === 'instavel')) return 'A porta está realimentada sem atraso e não assenta. O sinal volta pelo resistor, e o capacitor vai da entrada ao GND.';
   if (res.falhas.some((f) => f.tipo === 'sobrecarga')) return 'Tem saída lógica sobrecarregada. Saída só se liga em entrada de porta ou em luz, nunca em outra saída.';
@@ -361,7 +366,7 @@ function vencer() {
   const criterios = [
     { ok: true, texto: 'Todos os testes confirmados' },
     { ok: !usouDica, texto: 'Sem abrir a dica extra' },
-    { ok: fios <= fase.par, texto: `Até ${fase.par} ${fase.par === 1 ? 'fio' : 'fios'} (você usou ${fios})` },
+    { ok: fios <= fase.par, texto: fase.par === 0 ? 'Sem fios a mais' : `Até ${fase.par} ${fase.par === 1 ? 'fio' : 'fios'} (você usou ${fios})` },
   ];
   const n = criterios.filter((c) => c.ok).length;
   prog.fases[fase.id] = { estrelas: Math.max(n, prog.fases[fase.id]?.estrelas ?? 0) };
@@ -384,6 +389,7 @@ function vencer() {
       <h2>Circuito funcionando</h2>
       <p class="aprendeu">${esc(fase.aprendeu)}</p>
       ${fase.logica && !fase.sequencia ? tabelaVerdade(fase, av, circ) : ''}
+      ${codigoDaFase(circ)}
       <ul class="criterios">${criterios.map((c) => `<li class="${c.ok ? 'ok' : 'nao'}">${esc(c.texto)}</li>`).join('')}</ul>
       <div class="acoes">
         ${ultima ? '<button class="primario" data-acao="cartoes">Ver os cartões do capítulo</button>'
@@ -392,6 +398,7 @@ function vencer() {
         <button class="secundario" data-acao="mapa">Mapa</button>
       </div>
     </div>`, {
+    copiar: () => copiarCodigo(),
     proxima: () => { fecharModal(); abrirFase(seguinte.id); },
     repetir: () => { fecharModal(); abrirFase(fase.id); },
     mapa: () => { fecharModal(); mostrarTela('inicio'); },
@@ -422,16 +429,100 @@ const TEXTO_PASSO = {
   ligar: 'Ligue o fio tracejado: arraste de um pino aceso ao outro, ou toque em Fazer por mim.',
   remover: 'O fio piscando está sobrando. Toque nele e depois em Apagar fio.',
   virar: 'Toque na peça que está piscando para virar.',
+  programa: 'Os fios estão certos: falta o programa. Toque em Programa e monte a regra, ou toque em Fazer por mim.',
 };
 function atualizarPasso() {
   if (!fase || venceu) { tab.mostrarPasso(null); return; }
   const passo = proximoPasso(fase, tab.circuito());
   tab.mostrarPasso(passo);
-  $('#dica-texto').textContent = passo ? `${fase.dica[1] ?? fase.dica[0]} ${TEXTO_PASSO[passo.tipo]}`
+  $('#dica-texto').textContent = passo?.tipo === 'programa' ? `${passo.regras.map(frase).join('. ')}. ${TEXTO_PASSO.programa}`
+    : passo ? `${fase.dica[1] ?? fase.dica[0]} ${TEXTO_PASSO[passo.tipo]}`
     : 'Os fios estão certos. Agora mexa nas chaves e botões ou toque em Testar.';
   // com a dica aberta, o botão passa a fazer o passo mostrado
   $('#btn-dica').innerHTML = icone('ideia') + '<span>Fazer por mim</span>';
   $('#btn-dica').disabled = !passo;
+}
+
+// ---------- programa do ESP32 ----------
+// O painel monta regras com caixas de escolha. O que cada fase deixa escolher vem de fase.programa;
+// na Bancada, vale tudo o que a placa tem.
+function opcoesDoPrograma(esp) {
+  const gpios = [...(esp.props.esq ?? []), ...(esp.props.dir ?? [])].filter(ehGpio);
+  const analogico = (p) => numPino(p) >= 32;
+  const padrao = {
+    digitais: gpios.filter((p) => !analogico(p)), analogicas: gpios.filter(analogico), saidas: gpios.filter((p) => numPino(p) < 34),
+    acoes: ['liga', 'desliga', 'pisca:500', 'pisca:200', 'pwm:25', 'pwm:50', 'pwm:75', ...gpios.filter(analogico).map((p) => 'segue:' + p)],
+    bordas: true, pull: true, max: 4,
+  };
+  const o = { ...padrao, ...(modo === 'fase' ? fase?.programa : null) };
+  const conds = ['sempre'];
+  for (const p of o.digitais) {
+    conds.push(`${p}:alto`, `${p}:baixo`);
+    if (o.pull) conds.push(`${p}:alto:pull`, `${p}:baixo:pull`);
+    if (o.bordas) conds.push(`${p}:borda`, ...(o.pull ? [`${p}:borda:pull`] : []));
+  }
+  for (const p of o.analogicas) for (const n of [1000, 2000, 3000]) conds.push(`${p}:>:${n}`, `${p}:<:${n}`);
+  return { ...o, conds };
+}
+
+function abrirPrograma(id) {
+  if (venceu || rodando) return;
+  const esp = tab.circuito().pecas.find((p) => p.id === id);
+  if (!esp) return;
+  const o = opcoesDoPrograma(esp);
+  let regras = (esp.props.regras ?? []).map((r) => ({ ...r }));
+  const gravar = () => tab.programar(id, regras);
+  const sel = (i, campo, valores, atual, texto) => `<select data-regra="${i}" data-campo="${campo}" aria-label="${campo}">${
+    [...new Set([atual, ...valores])].filter((v) => v !== undefined).map((v) => `<option value="${esc(v)}"${v === atual ? ' selected' : ''}>${esc(texto(v))}</option>`).join('')}</select>`;
+  const desenhar = () => {
+    const linhas = regras.map((r, i) => {
+      const borda = String(r.se).includes(':borda');
+      const sempre = (r.se ?? 'sempre') === 'sempre';
+      return `<div class="regra">
+        <div class="linha"><span class="rot">${sempre ? '' : borda ? '' : 'SE'}</span>${sel(i, 'se', o.conds, r.se ?? 'sempre', (v) => textoCond(v))}</div>
+        <div class="linha dupla"><span class="rot">${sempre || borda ? 'FAZ' : 'ENTÃO'}</span>${sel(i, 'pino', o.saidas, r.pino, nomePino)}${
+          borda ? '<select disabled><option>troca de estado</option></select>' : sel(i, 'entao', o.acoes, r.entao, textoAcao)}</div>
+        ${sempre || borda ? '' : `<div class="linha"><span class="rot">SENÃO</span>${sel(i, 'senao', o.acoes, r.senao ?? 'desliga', textoAcao)}</div>`}
+        <button class="tirar" data-acao="tirar-${i}">Apagar regra</button>
+      </div>`;
+    }).join('');
+    const acoes = { pronto: fecharModal };
+    regras.forEach((_, i) => { acoes['tirar-' + i] = () => { regras.splice(i, 1); gravar(); desenhar(); }; });
+    acoes.nova = () => { regras.push({ se: 'sempre', pino: o.saidas[0], entao: 'liga' }); gravar(); desenhar(); };
+    abrirModal(`<div class="programa">
+      <p class="sobre mono">PROGRAMA DO ESP32</p>
+      <h2>O que a placa deve fazer</h2>
+      <p class="explica">Cada regra manda numa saída. A placa repete todas elas sem parar, milhares de vezes por segundo.</p>
+      ${linhas || '<p class="explica"><b>Ainda não há regra.</b> Sem programa, a placa não faz nada.</p>'}
+      <div class="acoes">
+        ${regras.length < o.max ? '<button class="secundario" data-acao="nova">Nova regra</button>' : ''}
+        <button class="primario" data-acao="pronto">Pronto</button>
+      </div></div>`, acoes);
+    for (const s of $('#modal-corpo').querySelectorAll('select[data-regra]')) {
+      s.addEventListener('change', () => {
+        const r = regras[Number(s.dataset.regra)];
+        r[s.dataset.campo] = s.value;
+        if (String(r.se).includes(':borda')) { r.entao = 'troca'; delete r.senao; }
+        else if (r.entao === 'troca') r.entao = 'liga';
+        if (r.se === 'sempre') delete r.senao; else if (!String(r.se).includes(':borda')) r.senao ??= 'desliga';
+        gravar();
+        desenhar();
+      });
+    }
+  };
+  desenhar();
+}
+
+// Recompensa das fases com ESP32: o programa do jogador escrito em C++ para a Arduino IDE.
+let codigoAtual = '';
+function codigoDaFase(circ) {
+  const esp = circ.pecas.find((p) => p.tipo === 'esp32');
+  if (!esp?.props.regras?.length) return '';
+  codigoAtual = gerarArduino(esp.props.regras, `Faísca, fase ${fase.n}: ${fase.titulo}`);
+  return `<figure class="codigo"><figcaption><span>O MESMO PROGRAMA EM C++ (ARDUINO IDE)</span><button data-acao="copiar">Copiar</button></figcaption><pre>${esc(codigoAtual)}</pre></figure>`;
+}
+function copiarCodigo() {
+  navigator.clipboard?.writeText(codigoAtual).then(() => mostrarAviso('Código copiado. Cole na Arduino IDE.'), () => mostrarAviso('Não deu para copiar. Selecione o texto com o dedo.'));
 }
 
 // ---------- modal e cartões ----------
@@ -510,7 +601,7 @@ function abrirBancada() {
 }
 
 function miniatura(tipo) {
-  const p = { tipo, rot: 0, props: tipo === 'trilha' ? { n: 3, passo: 40 } : tipo === 'resistor' ? { r: 220 } : {}, estado: {} };
+  const p = { tipo, rot: 0, props: tipo === 'trilha' ? { n: 3, passo: 40 } : tipo === 'resistor' ? { r: 220 } : tipo === 'esp32' ? { esq: ['3v3', 'gnd'], dir: ['g2', 'g4'] } : {}, estado: {} };
   const [w, h] = meiaExtensao(p);
   return `<svg viewBox="${-w - 6} ${-h - 8} ${2 * w + 12} ${2 * h + 16}" aria-hidden="true">${corpoDaPeca(p)}</svg>`;
 }
@@ -575,6 +666,7 @@ document.addEventListener('click', (e) => {
     case 'btn-desfazer': tab.desfazer(); return;
     case 'btn-refazer': tab.refazer(); return;
     case 'btn-centro': som.toque(); tab.enquadrar(); return;
+    case 'btn-programa': { const esp = tab.circuito().pecas.find((p) => p.tipo === 'esp32'); if (esp) { som.toque(); abrirPrograma(esp.id); } return; }
     case 'btn-testar': som.toque(); testar(); return;
     case 'btn-limpar': tab.limpar(); return;
     case 'btn-apagar-fio': tab.apagarFioSelecionado(); return;
