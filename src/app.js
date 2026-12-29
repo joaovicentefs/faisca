@@ -419,7 +419,7 @@ function tabelaVerdade(f, av, circ) {
 
 // Dica extra aberta: mostra no tabuleiro o próximo passo e diz em palavras o que fazer.
 const TEXTO_PASSO = {
-  ligar: 'Ligue o fio tracejado: arraste de um pino aceso ao outro.',
+  ligar: 'Ligue o fio tracejado: arraste de um pino aceso ao outro, ou toque em Fazer por mim.',
   remover: 'O fio piscando está sobrando. Toque nele e depois em Apagar fio.',
   virar: 'Toque na peça que está piscando para virar.',
 };
@@ -429,6 +429,9 @@ function atualizarPasso() {
   tab.mostrarPasso(passo);
   $('#dica-texto').textContent = passo ? `${fase.dica[1] ?? fase.dica[0]} ${TEXTO_PASSO[passo.tipo]}`
     : 'Os fios estão certos. Agora mexa nas chaves e botões ou toque em Testar.';
+  // com a dica aberta, o botão passa a fazer o passo mostrado
+  $('#btn-dica').innerHTML = icone('ideia') + '<span>Fazer por mim</span>';
+  $('#btn-dica').disabled = !passo;
 }
 
 // ---------- modal e cartões ----------
@@ -576,11 +579,16 @@ document.addEventListener('click', (e) => {
     case 'btn-limpar': tab.limpar(); return;
     case 'btn-apagar-fio': tab.apagarFioSelecionado(); return;
     case 'btn-dica':
-      if (fase?.dica[1]) {
+      if (!fase?.dica[1] || venceu || rodando) return;
+      som.toque();
+      if (!usouDica) {
+        // primeiro toque: mostra no tabuleiro o próximo passo
         usouDica = true;
-        som.toque();
-        b.disabled = true;
         tab.destacarFoco(true);
+        atualizarPasso();
+      } else {
+        // toques seguintes: o jogo faz o passo mostrado, um de cada vez
+        tab.executarPasso(proximoPasso(fase, tab.circuito()));
         atualizarPasso();
       }
       return;

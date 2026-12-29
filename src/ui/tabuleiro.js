@@ -806,6 +806,13 @@ export function criarTabuleiro(svg, cb = {}) {
     apagarFioSelecionado() { if (st.selFio) removerFio(st.selFio); },
     destacarFoco(forte) { svg.classList.toggle('dica-extra', forte); },
     mostrarPasso(passo) { st.passo = passo ?? null; marcarPinos(); },
+    // "Fazer por mim": executa o passo da dica como se o jogador tivesse feito o gesto.
+    executarPasso(passo) {
+      if (!passo) return;
+      if (passo.tipo === 'ligar') ligar(passo.de, passo.para);
+      else if (passo.tipo === 'remover') removerFio(passo.fio);
+      else if (passo.tipo === 'virar') { const p = peca(passo.peca); if (p) tocarPeca(p); }
+    },
 
     // Modo Bancada
     adicionarPeca(tipo) {
