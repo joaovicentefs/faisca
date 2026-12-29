@@ -457,8 +457,21 @@ export function criarTabuleiro(svg, cb = {}) {
   // ---------- gestos ----------
   function limparElastico() { elastico.setAttribute('d', ''); }
 
+  // Cancela qualquer gesto em andamento e esquece todos os dedos.
+  function abortarTudo() {
+    if (gesto?.tipo === 'peca') { const p = peca(gesto.id); if (p?.tipo === 'botao') apertar(p, false); }
+    gesto = null;
+    pinca = null;
+    ponteiros.clear();
+    limparElastico();
+    marcarPinos();
+  }
+
   svg.addEventListener('pointerdown', (e) => {
     if (e.button > 0) return;
+    // Dedo fantasma: se o navegador nunca avisou que um toque anterior acabou, ele ficaria contando
+    // como segundo dedo e todo toque novo viraria "pinça". Um toque primário novo zera a contagem.
+    if (e.isPrimary && ponteiros.size) abortarTudo();
     try { svg.setPointerCapture(e.pointerId); } catch { /* ponteiro sintético */ }
     ponteiros.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (ponteiros.size === 2) {
@@ -503,6 +516,7 @@ export function criarTabuleiro(svg, cb = {}) {
   svg.addEventListener('pointermove', (e) => {
     const pt = ponteiros.get(e.pointerId);
     if (!pt) return;
+    if (e.pointerType === 'mouse' && e.buttons === 0) { soltarPonteiro(e, true); return; }
     pt.x = e.clientX; pt.y = e.clientY;
     if (pinca) {
       if (ponteiros.size < 2) return;
@@ -602,8 +616,13 @@ export function criarTabuleiro(svg, cb = {}) {
         break;
     }
   }
-  svg.addEventListener('pointerup', (e) => soltarPonteiro(e, false));
-  svg.addEventListener('pointercancel', (e) => soltarPonteiro(e, true));
+  // Ouvidos na janela, em captura: se o dedo soltar em cima de um botão, do aviso ou fora do tabuleiro,
+  // o gesto termina do mesmo jeito. (soltarPonteiro ignora ponteiros que não conhece.)
+  window.addEventListener('pointerup', (e) => soltarPonteiro(e, false), true);
+  window.addEventListener('pointercancel', (e) => soltarPonteiro(e, true), true);
+  svg.addEventListener('lostpointercapture', (e) => { if (ponteiros.has(e.pointerId) && e.pointerType === 'mouse' && e.buttons === 0) soltarPonteiro(e, true); });
+  window.addEventListener('blur', abortarTudo);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) abortarTudo(); });
   svg.addEventListener('wheel', (e) => {
     e.preventDefault();
     zoomEm(e.clientX, e.clientY, st.vista.k * Math.exp(-e.deltaY * 0.0015));
@@ -651,6 +670,7 @@ export function criarTabuleiro(svg, cb = {}) {
       st.mostrarPico = mostrarPico;
       for (const t of st.queimas.values()) clearTimeout(t);
       st.queimas.clear();
+      gesto = null; pinca = null; ponteiros.clear();
       st.circ = JSON.parse(JSON.stringify(circ));
       for (const p of st.circ.pecas) { p.props ??= {}; p.estado ??= {}; p.rot ??= 0; }
       Object.assign(st, {
@@ -683,6 +703,7 @@ export function criarTabuleiro(svg, cb = {}) {
       recalcular('entrada');
     },
     silenciar() { continuo('motor', false); continuo('buzzer', false); continuo('zumbido', false); },
+    abortarGestos: abortarTudo,
     // Volta tudo ao repouso (entradas soltas, relés desarmados) sem mexer nos fios. Usado antes de um teste em sequência.
     reiniciar() {
       for (const p of st.circ.pecas) {

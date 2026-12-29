@@ -1,5 +1,5 @@
 // Service worker do Faísca: guarda o jogo inteiro para funcionar sem internet.
-// Ao publicar uma versão nova, troque o número abaixo para os aparelhos baixarem de novo.
+// A publicação (GitHub Actions) troca VERSAO pelo código do commit a cada versão nova.
 const VERSAO = 'faisca-v1';
 const ARQUIVOS = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
@@ -14,7 +14,9 @@ const ARQUIVOS = [
 ];
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(VERSAO).then((c) => c.addAll(ARQUIVOS)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(VERSAO)
+    .then((c) => c.addAll(ARQUIVOS.map((u) => new Request(u, { cache: 'no-cache' }))))
+    .then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (e) => {
@@ -25,18 +27,21 @@ self.addEventListener('activate', (e) => {
   );
 });
 
-// Responde do cache na hora e atualiza em segundo plano quando houver rede.
+// Com internet, sempre a versão mais nova (e guarda uma cópia). Sem internet ou com rede lenta, a cópia guardada.
+// Assim ninguém fica jogando uma versão antiga depois de uma publicação.
 self.addEventListener('fetch', (e) => {
   const req = e.request;
   if (req.method !== 'GET' || new URL(req.url).origin !== location.origin) return;
   e.respondWith(
     caches.open(VERSAO).then(async (cache) => {
       const guardado = await cache.match(req, { ignoreSearch: true });
-      const rede = fetch(req).then((res) => {
+      const rede = fetch(req, { cache: 'no-cache' }).then((res) => {
         if (res.ok) cache.put(req, res.clone());
         return res;
-      }).catch(() => guardado);
-      return guardado || rede;
+      });
+      if (!guardado) return rede;
+      const espera = new Promise((ok) => setTimeout(() => ok(guardado), 2500));
+      return Promise.race([rede.catch(() => guardado), espera]);
     }),
   );
 });

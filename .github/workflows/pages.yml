@@ -42,6 +42,9 @@ jobs:
           # cada publicação ganha uma versão de cache própria, para os aparelhos baixarem o jogo novo
           sed -i "s/const VERSAO = '[^']*'/const VERSAO = 'faisca-${GITHUB_SHA::7}'/" _site/sw.js
           grep "const VERSAO" _site/sw.js
+          # a versão aparece no rodapé da tela inicial, para saber qual está rodando no aparelho
+          sed -i "s|<span id=\"versao\">local</span>|<span id=\"versao\">$(date -u +%d/%m) ${GITHUB_SHA::7}</span>|" _site/index.html
+          grep -o 'id="versao">[^<]*' _site/index.html
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

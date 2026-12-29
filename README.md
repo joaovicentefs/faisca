@@ -37,7 +37,7 @@ roda o verificador das fases e, se passar, publica. Abra https://joaovicentefs.g
 - **Android (Chrome):** abra o endereço, toque no menu de três pontos e depois em "Instalar app".
 
 Depois da primeira visita o jogo funciona sem internet. No iPhone, o som respeita a chave de silencioso.
-A versão do cache é trocada sozinha a cada publicação; o aparelho pega o jogo novo na segunda vez que abrir.
+Com internet o app sempre busca a versão mais nova; sem internet usa a cópia guardada. A versão em uso aparece no rodapé da tela inicial.
 
 ## Como o projeto está organizado
 
