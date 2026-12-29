@@ -139,3 +139,26 @@ export function linhaAtual(tabela, circ) {
   }
   return tabela.findIndex((t) => Object.entries(t.quando ?? {}).every(([id, v]) => atual[id] === v));
 }
+
+// Próximo passo que falta para chegar a uma solução de referência (a mais parecida com o que já está montado).
+// Devolve { tipo:'remover', fio } | { tipo:'virar', peca } | { tipo:'ligar', de, para } | null.
+export function proximoPasso(fase, circ) {
+  const tem = (de, para) => circ.fios.some((f) => mesmoFio(f, de, para));
+  const solucoes = [fase.solucao, ...(fase.solucoesAlt ?? [])];
+  const feitos = (s) => (s.ligar ?? []).filter(([a, b]) => tem(a, b)).length;
+  const sol = solucoes.reduce((m, s) => (feitos(s) > feitos(m) ? s : m));
+  for (const [de, para] of sol.remover ?? []) {
+    const fio = circ.fios.find((f) => !f.fixo && mesmoFio(f, de, para));
+    if (fio) return { tipo: 'remover', fio: fio.id };
+  }
+  for (const id of sol.virar ?? []) {
+    const agora = circ.pecas.find((p) => p.id === id);
+    const inicial = fase.pecas.find((p) => p.id === id);
+    if ((agora?.rot ?? 0) === (inicial?.rot ?? 0)) return { tipo: 'virar', peca: id };
+  }
+  for (const [de, para] of sol.ligar ?? []) if (!tem(de, para)) return { tipo: 'ligar', de, para };
+  // tudo que a solução pede já está lá: se ainda não passa, sobra algum fio a mais
+  const pedidos = [...(fase.fios ?? []).map((f) => [f.de, f.para]), ...(sol.ligar ?? [])];
+  const sobra = circ.fios.find((f) => !f.fixo && !pedidos.some(([a, b]) => mesmoFio(f, a, b)));
+  return sobra ? { tipo: 'remover', fio: sobra.id } : null;
+}

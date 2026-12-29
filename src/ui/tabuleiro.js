@@ -20,7 +20,7 @@ export function criarTabuleiro(svg, cb = {}) {
   svg.innerHTML = `
     <g class="mundo">
       <rect class="tapete" x="-4000" y="-4000" width="8000" height="8000" fill="url(#grade)"/>
-      <g class="c-pecas"></g><g class="c-fios"></g><path class="elastico" d=""/><g class="c-pinos"></g><g class="c-fx"></g>
+      <g class="c-pecas"></g><g class="c-fios"></g><path class="fantasma" d=""/><path class="elastico" d=""/><g class="c-pinos"></g><g class="c-fx"></g>
     </g>
     <g class="hud"></g>`;
   const mundo = svg.querySelector('.mundo');
@@ -29,6 +29,7 @@ export function criarTabuleiro(svg, cb = {}) {
   const cPinos = svg.querySelector('.c-pinos');
   const cFx = svg.querySelector('.c-fx');
   const elastico = svg.querySelector('.elastico');
+  const fantasma = svg.querySelector('.fantasma');
   const hud = svg.querySelector('.hud');
   const poucoMovimento = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
@@ -125,10 +126,21 @@ export function criarTabuleiro(svg, cb = {}) {
     atualizarHud();
   }
 
+  // Dica visual: o próximo fio a ligar aparece tracejado; fio a apagar e peça a virar ficam pulsando.
+  function desenharPasso() {
+    const ps = st.passo;
+    const a = ps?.tipo === 'ligar' && pino(ps.de), b = ps?.tipo === 'ligar' && pino(ps.para);
+    fantasma.setAttribute('d', a && b ? caminho(a, b).d : '');
+    for (const [id, e] of elFio) e.g.classList.toggle('tirar', ps?.tipo === 'remover' && ps.fio === id);
+    for (const [id, el] of elPeca) el.classList.toggle('virar-agora', ps?.tipo === 'virar' && ps.peca === id);
+  }
+
   function marcarPinos() {
     const ligados = new Set(st.circ.fios.flatMap((f) => [f.de, f.para]));
+    desenharPasso();
     for (const [ref, g] of elPino) {
-      g.classList.toggle('foco', st.foco.has(ref) && !ligados.has(ref));
+      g.classList.toggle('passo', st.passo?.tipo === 'ligar' && (st.passo.de === ref || st.passo.para === ref));
+      g.classList.toggle('foco', !st.passo && st.foco.has(ref) && !ligados.has(ref));
       g.classList.toggle('armado', ref === st.armado || (gesto?.tipo === 'fio' && gesto.de === ref));
       g.classList.toggle('alvo', gesto?.tipo === 'fio' && gesto.alvo === ref);
     }
@@ -667,6 +679,7 @@ export function criarTabuleiro(svg, cb = {}) {
   return {
     carregar(circ, { livre = false, foco = [], viraveis = [], mostrarPico = false } = {}) {
       st.viraveis = new Set(viraveis);
+      st.passo = null;
       st.mostrarPico = mostrarPico;
       for (const t of st.queimas.values()) clearTimeout(t);
       st.queimas.clear();
@@ -717,6 +730,7 @@ export function criarTabuleiro(svg, cb = {}) {
     fioSelecionado: () => st.selFio,
     apagarFioSelecionado() { if (st.selFio) removerFio(st.selFio); },
     destacarFoco(forte) { svg.classList.toggle('dica-extra', forte); },
+    mostrarPasso(passo) { st.passo = passo ?? null; marcarPinos(); },
 
     // Modo Bancada
     adicionarPeca(tipo) {

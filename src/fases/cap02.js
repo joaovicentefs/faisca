@@ -121,6 +121,7 @@ export const CAPITULO_2 = {
       ]],
       par: 6,
       solucao: { ligar: [['motor.a', 's1.c'], ['motor.b', 's2.c'], ['s1.a', 'fonte.pos'], ['s2.a', 'fonte.pos'], ['s1.b', 'fonte.neg'], ['s2.b', 'fonte.neg']] },
+      solucoesAlt: [{ ligar: [['motor.a', 's1.c'], ['motor.b', 's2.c'], ['s1.a', 'fonte.neg'], ['s2.a', 'fonte.neg'], ['s1.b', 'fonte.pos'], ['s2.b', 'fonte.pos']] }],
       armadilhas: [{ nome: 'só uma chave', ligar: [['motor.a', 's1.c'], ['motor.b', 'fonte.neg'], ['s1.a', 'fonte.pos'], ['s1.b', 'fonte.neg']], falha: 'teste' }],
       aprendeu: 'Trocar o + e o GND de lugar inverte o motor. Com quatro chaves isso vira a ponte H, que move carrinhos e robôs.',
     },

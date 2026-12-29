@@ -7,7 +7,7 @@
 import { CAPITULOS, FASES, LIBERA_PECA } from '../src/fases/index.js';
 import { MODELOS, pinosDe } from '../src/motor/modelos.js';
 import { simular, assentar } from '../src/motor/sim.js';
-import { avaliar, circuitoDaFase, aplicarPassos } from '../src/motor/validar.js';
+import { avaliar, circuitoDaFase, aplicarPassos, proximoPasso, virarPeca } from '../src/motor/validar.js';
 import { todosOsPinos, meiaExtensao } from '../src/pecas/geometria.js';
 
 const NIVEIS = new Set(['on', 'fraco', 'off', 'horario', 'anti', 'oscila']);
@@ -98,6 +98,25 @@ for (const fase of FASES) {
     const fiosDoJogador = resolvido.fios.filter((f) => !f.fixo).length;
     ok(fiosDoJogador <= fase.par, F, `par (${fase.par}) menor que a solução de referência (${fiosDoJogador} fios)`);
     ok(JSON.stringify(avaliar(fase, resolvido)) === JSON.stringify(avaliar(fase, resolvido)), F, 'simulação não determinística');
+
+    for (const alt of fase.solucoesAlt ?? []) ok(avaliar(fase, aplicarPassos(circ, alt)).ok, F, 'solução alternativa reprovada');
+
+    // A dica visual (um passo por vez) tem de levar do estado inicial até a fase resolvida,
+    // inclusive partindo de cada armadilha (o jogador pede a dica depois de errar).
+    const seguirDica = (inicio, rotulo) => {
+      const c = JSON.parse(JSON.stringify(inicio));
+      let n = 0;
+      for (; n < 40; n++) {
+        const passo = proximoPasso(fase, c);
+        if (!passo) break;
+        if (passo.tipo === 'remover') c.fios = c.fios.filter((f) => f.id !== passo.fio);
+        else if (passo.tipo === 'virar') virarPeca(c, passo.peca);
+        else c.fios.push({ id: 'dica' + n, de: passo.de, para: passo.para });
+      }
+      ok(n < 40 && avaliar(fase, c).ok, F, `seguir a dica passo a passo não resolve a fase (${rotulo})`);
+    };
+    seguirDica(circ, 'do início');
+    for (const arm of fase.armadilhas ?? []) seguirDica(aplicarPassos(circ, arm), `depois de "${arm.nome}"`);
 
     for (const arm of fase.armadilhas ?? []) {
       const errado = aplicarPassos(circ, arm);

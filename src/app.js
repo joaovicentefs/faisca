@@ -1,6 +1,6 @@
 // Faísca — telas, progresso e regras de fase. O circuito em si vive em ui/tabuleiro.js e motor/.
 import { FASES, CAPITULOS, ROTEIRO, LIBERA_PECA } from './fases/index.js';
-import { avaliar, circuitoDaFase, linhaAtual, confere, entradasPorPasso, picoVale, falhasQueValem } from './motor/validar.js';
+import { avaliar, circuitoDaFase, linhaAtual, confere, entradasPorPasso, picoVale, falhasQueValem, proximoPasso } from './motor/validar.js';
 import { lerEntrada } from './motor/modelos.js';
 import { MODELOS } from './motor/modelos.js';
 import { meiaExtensao } from './pecas/geometria.js';
@@ -189,6 +189,7 @@ function aoMudar(res, motivo) {
   }
   if (modo !== 'fase' || !fase) return;
   const circ = tab.circuito();
+  if (usouDica && motivo !== 'entrada') atualizarPasso();
   if (['fio', 'desfazer', 'refazer', 'trocar', 'queima'].includes(motivo)) { vistos.clear(); linhaErro = -1; }
   const av = avaliar(fase, circ);
   if (av.indice !== tabelaIdx) { tabelaIdx = av.indice; vistos.clear(); }
@@ -368,6 +369,20 @@ function tabelaVerdade(f, av, circ) {
   </figure>`;
 }
 
+// Dica extra aberta: mostra no tabuleiro o próximo passo e diz em palavras o que fazer.
+const TEXTO_PASSO = {
+  ligar: 'Ligue o fio tracejado: arraste de um pino aceso ao outro.',
+  remover: 'O fio piscando está sobrando. Toque nele e depois em Apagar fio.',
+  virar: 'Toque na peça que está piscando para virar.',
+};
+function atualizarPasso() {
+  if (!fase || venceu) { tab.mostrarPasso(null); return; }
+  const passo = proximoPasso(fase, tab.circuito());
+  tab.mostrarPasso(passo);
+  $('#dica-texto').textContent = passo ? `${fase.dica[1] ?? fase.dica[0]} ${TEXTO_PASSO[passo.tipo]}`
+    : 'Os fios estão certos. Agora mexa nas chaves e botões ou toque em Testar.';
+}
+
 // ---------- modal e cartões ----------
 let acoesModal = {};
 function abrirModal(html, acoes = {}) {
@@ -516,9 +531,9 @@ document.addEventListener('click', (e) => {
       if (fase?.dica[1]) {
         usouDica = true;
         som.toque();
-        $('#dica-texto').textContent = fase.dica[1];
         b.disabled = true;
         tab.destacarFoco(true);
+        atualizarPasso();
       }
       return;
   }

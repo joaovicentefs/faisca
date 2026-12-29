@@ -352,3 +352,10 @@ ol, ul { padding: 0; list-style: none; }
 .peca.viravel { cursor: pointer; }
 .fx-raio path { fill: var(--faisca); stroke: #fff; stroke-width: 1.5; animation: pisca .08s steps(2) 5; }
 .sai.n-horario i, .sai.n-anti i, .sai.n-oscila i { background: var(--faisca); border-color: var(--faisca); box-shadow: 0 0 8px var(--faisca); }
+
+/* dica visual: próximo fio tracejado, fio que sobra e peça a virar */
+.fantasma { fill: none; stroke: var(--faisca); stroke-width: 6; stroke-linecap: round; stroke-dasharray: 2 12; opacity: .95; pointer-events: none; animation: correr .7s linear infinite; }
+.pino.passo .anel { opacity: 1; stroke-width: 4; animation: pulsa-pino .8s ease-in-out infinite; }
+.pino.passo .metal { fill: var(--faisca); }
+.fio.tirar .borda { stroke: var(--erro); stroke-width: 13; animation: pisca .5s steps(2) infinite; }
+.peca.virar-agora .selo-virar circle { animation: pisca .5s steps(2) infinite; }

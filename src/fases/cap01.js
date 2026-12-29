@@ -257,7 +257,7 @@ export const CAPITULO_1 = {
     {
       id: 'c1-14', titulo: 'Liga aqui, desliga lá', conceito: 'Ligação paralela (three-way)',
       dica: ['Duas comutadoras com dois fios entre elas: qualquer uma acende ou apaga a lâmpada.',
-             '+ no C da chave 1 e C da chave 2 na lâmpada. Depois ligue A e B de uma chave nos pinos A e B da outra.'],
+             'Caminho: + → C da chave 1 → dois fios (A e B) até a chave 2 → C da chave 2 → lâmpada → GND.'],
       foco: ['s1.a', 's2.b', 's1.b', 's2.a'],
       pecas: [fonte(180, 480),
               { id: 's1', tipo: 'comutadora', x: 100, y: 290, rot: 90, rotulo: 'Chave 1' },
@@ -278,6 +278,7 @@ export const CAPITULO_1 = {
       ]],
       par: 5,
       solucao: { ligar: [['fonte.pos', 's1.c'], ['s1.a', 's2.b'], ['s1.b', 's2.a'], ['s2.c', 'lamp.b'], ['lamp.a', 'fonte.neg']] },
+      solucoesAlt: [{ ligar: [['fonte.pos', 's1.c'], ['s1.a', 's2.a'], ['s1.b', 's2.b'], ['s2.c', 'lamp.b'], ['lamp.a', 'fonte.neg']] }],
       armadilhas: [{ nome: 'só um fio entre as chaves', ligar: [['fonte.pos', 's1.c'], ['s1.a', 's2.b'], ['s2.c', 'lamp.b'], ['lamp.a', 'fonte.neg']], falha: 'teste' }],
       logica: { nome: 'OU exclusivo', ingles: 'XOR' },
       aprendeu: 'É a ligação das luzes de escada. Na lógica chama OU exclusivo (XOR): a saída muda quando uma só entrada muda.',
@@ -306,7 +307,7 @@ export const CAPITULO_1 = {
     {
       id: 'c1-15', titulo: 'Painel do portão', conceito: 'Projeto do capítulo',
       dica: ['Junte tudo: chave geral, luz verde ou vermelha e campainha. O GND já está na trilha azul.',
-             'A saída da chave geral alimenta dois ramos: o resistor do seletor e o botão do buzzer.'],
+             '+ → chave geral. Dela saem dois ramos: resistor → C do seletor → LEDs, e botão → + do buzzer.'],
       foco: ['geral.a', 'r.b', 'bt.a'],
       pecas: [
         { id: 'fonte', tipo: 'fonte', x: 290, y: 506 },
