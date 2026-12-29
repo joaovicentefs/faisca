@@ -8,7 +8,7 @@ import { MODELOS, pinosDe } from './modelos.js';
 const G_FIO = 20;      // fio: 0,05 Ω
 const G_MIN = 1e-7;    // fuga mínima para nós soltos não deixarem a matriz singular
 
-export function simular(circ) {
+export function simular(circ, { injetar = null } = {}) {
   const idx = new Map();
   const no = (ref) => {
     let i = idx.get(ref);
@@ -23,14 +23,16 @@ export function simular(circ) {
     if (!m) throw new Error('Peça desconhecida: ' + p.tipo);
     for (const pino of pinosDe(p)) no(p.id + '.' + pino);
     const lista = [];
-    for (const e of m.elementos(p)) {
+    m.elementos(p).forEach((e, n) => {
+      // Bobina no instante em que a corrente é cortada: age como fonte de corrente que insiste em circular.
+      if (n === 0 && injetar && p.id in injetar) e = { t: 'I', a: e.a, b: e.b, i: injetar[p.id] };
       const el = { ...e, dono: p.id };
       if (e.t === 'V') { el.p = no(p.id + '.' + e.p); el.n = no(p.id + '.' + e.n); }
       else if (e.t === 'D') { el.a = no(p.id + '.' + e.a); el.k = no(p.id + '.' + e.k); }
       else { el.a = no(p.id + '.' + e.a); el.b = no(p.id + '.' + e.b); }
       elems.push(el);
       lista.push(el);
-    }
+    });
     porPeca.set(p.id, lista);
   }
   for (const f of circ.fios) {
@@ -68,6 +70,7 @@ export function simular(circ) {
   // Correntes por elemento
   elems.forEach((e, k) => {
     if (e.t === 'R') e.i = (x[e.a] - x[e.b]) * e.g;
+    else if (e.t === 'I') { /* corrente imposta: já está em e.i */ }
     else if (e.t === 'V') e.i = desarmadas.has(e.dono) ? 0 : (e.v - (x[e.p] - x[e.n])) / e.r;
     else e.i = est[k] ? (x[e.a] - x[e.k] - e.vf) / e.rd : 0;
   });
@@ -77,7 +80,7 @@ export function simular(circ) {
   const achar = (i) => { while (pai[i] !== i) { pai[i] = pai[pai[i]]; i = pai[i]; } return i; };
   const unir = (a, b) => { pai[achar(a)] = achar(b); };
   elems.forEach((e, k) => {
-    if (e.t === 'R' && e.g > 1e-5) unir(e.a, e.b);
+    if ((e.t === 'R' && e.g > 1e-5) || e.t === 'I') unir(e.a, e.b);
     else if (e.t === 'D' && est[k]) unir(e.a, e.k);
   });
   const vivos = new Set();
@@ -121,6 +124,7 @@ function resolver(n, elems, ref, desarmadas) {
     for (let i = 0; i < n; i++) A[i][i] += G_MIN;
     elems.forEach((e, k) => {
       if (e.t === 'R') g2(e.a, e.b, e.g);
+      else if (e.t === 'I') { b[e.a] -= e.i; b[e.b] += e.i; }
       else if (e.t === 'V') {
         if (desarmadas.has(e.dono)) return;
         const g = 1 / e.r;
@@ -149,4 +153,59 @@ function resolver(n, elems, ref, desarmadas) {
     if (!mudou) break;
   }
   return { x, est };
+}
+
+const V_PICO = 50;   // acima disso, o pico da bobina é tratado como falha
+
+// Simula até o circuito parar de mudar: relés armam e soltam, e a simulação se repete.
+// Altera o estado interno das peças (relé armado, corrente anterior da bobina) e devolve
+// o resultado final com a lista de eventos (cliques, oscilação, pico de tensão).
+export function assentar(circ) {
+  const eventos = [];
+  const trocas = {};
+  const ultima = {};   // última corrente não nula de cada bobina, para saber o sentido do pico
+  let res;
+  for (const p of circ.pecas) if (p.estado?.oscila) p.estado.oscila = false;
+  for (let it = 0; it < 14; it++) {
+    res = simular(circ);
+    let mudou = false;
+    for (const p of circ.pecas) {
+      if (MODELOS[p.tipo].indutivo && Math.abs(res.pecas[p.id].i) > 0.001) ultima[p.id] = res.pecas[p.id].i;
+      const novo = MODELOS[p.tipo].evoluir?.(p, res.pecas[p.id]);
+      if (!novo) continue;
+      Object.assign(p.estado, novo);
+      trocas[p.id] = (trocas[p.id] ?? 0) + 1;
+      mudou = true;
+    }
+    if (!mudou) break;
+  }
+  for (const [id, n] of Object.entries(trocas)) {
+    const p = circ.pecas.find((q) => q.id === id);
+    if (n >= 6) {
+      // o relé corta a própria bobina: fica vibrando (é a campainha de relé)
+      p.estado.oscila = true;
+      p.estado.ativo = true;
+      eventos.push({ tipo: 'oscila', peca: id });
+    } else eventos.push({ tipo: 'clique', peca: id, ativo: !!p.estado.ativo });
+  }
+  if (Object.keys(trocas).length) res = simular(circ);
+
+  // Pico indutivo: a corrente da bobina foi cortada. Para onde ela vai?
+  for (const p of circ.pecas) {
+    if (!MODELOS[p.tipo].indutivo) continue;
+    const obs = res.pecas[p.id];
+    const antes = p.estado.oscila ? Math.sign(ultima[p.id] ?? 1) * obs.inom : (p.estado.iAnt ?? 0);
+    const agora = p.estado.oscila ? 0 : obs.i;
+    if (Math.abs(antes) > 0.005 && Math.abs(agora) < Math.abs(antes) * 0.1) {
+      const aux = simular(circ, { injetar: { [p.id]: antes } });
+      const v = Math.abs(aux.v[p.id + '.b1'] - aux.v[p.id + '.b2']);
+      if (v > V_PICO) {
+        eventos.push({ tipo: 'pico', peca: p.id });
+        res.falhas.push({ tipo: 'pico', peca: p.id });
+      }
+    }
+    p.estado.iAnt = p.estado.oscila ? 0 : obs.i;
+  }
+  res.eventos = eventos;
+  return res;
 }

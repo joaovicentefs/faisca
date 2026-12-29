@@ -343,3 +343,12 @@ ol, ul { padding: 0; list-style: none; }
 .verdade td.v1 { color: var(--faisca); }
 .verdade p { font-size: 14px; line-height: 1.3; margin-top: 6px; color: var(--claro); }
 .cartao-info.t-logica li::before { background: var(--faisca); box-shadow: none; border-radius: 2px; transform: rotate(45deg); }
+
+/* capítulo 2: relé, diodo, lâmpada queimada, peça que vira com um toque */
+.t-rele { font: 700 8.5px var(--f-mono); fill: #dcebf8; letter-spacing: .04em; }
+.p-lampada.queimado .vidro { fill: #1d1d1d; fill-opacity: .7; stroke: #555; }
+.selo-virar circle { fill: var(--faisca); stroke: var(--tinta); stroke-width: 1.5; }
+.selo-virar path { fill: none; stroke: var(--tinta); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.peca.viravel { cursor: pointer; }
+.fx-raio path { fill: var(--faisca); stroke: #fff; stroke-width: 1.5; animation: pisca .08s steps(2) 5; }
+.sai.n-horario i, .sai.n-anti i, .sai.n-oscila i { background: var(--faisca); border-color: var(--faisca); box-shadow: 0 0 8px var(--faisca); }

@@ -109,6 +109,16 @@ export const som = {
     ruido({ t: 0.12, g: 0.25, f: 5000, f2: 900, atraso: 0.27 });
     vibrar([40, 30, 40, 30, 80]);
   },
+  rele: (armou) => {
+    ruido({ t: 0.02, g: 0.4, f: 1900, filtro: 'bandpass', q: 2 });
+    tom({ f: armou ? 150 : 105, t: 0.05, tipo: 'square', g: 0.09 });
+    vibrar(12);
+  },
+  pico: () => {
+    ruido({ t: 0.09, g: 0.4, f: 6500, filtro: 'highpass' });
+    tom({ f: 2600, f2: 240, t: 0.14, tipo: 'sawtooth', g: 0.16 });
+    vibrar([20, 20, 50]);
+  },
   travado: () => tom({ f: 1500, t: 0.035, tipo: 'square', g: 0.05 }),
   certo: () => { tom({ f: 990, t: 0.07, g: 0.14 }); tom({ f: 1480, t: 0.12, g: 0.12, atraso: 0.06 }); },
   erro: () => { tom({ f: 220, t: 0.12, tipo: 'square', g: 0.07 }); tom({ f: 175, t: 0.18, tipo: 'square', g: 0.07, atraso: 0.11 }); vibrar(40); },
@@ -140,7 +150,19 @@ export function continuo(nome, ativo) {
   ganho.gain.value = 0.0001;
   ganho.connect(mestre);
   const fontes = [];
-  if (nome === 'buzzer') {
+  if (nome === 'zumbido') {
+    // relé vibrando: o braço bate dezenas de vezes por segundo
+    const o = c.createOscillator();
+    o.type = 'sawtooth';
+    o.frequency.value = 47;
+    const fl = c.createBiquadFilter();
+    fl.type = 'lowpass';
+    fl.frequency.value = 1400;
+    o.connect(fl).connect(ganho);
+    o.start();
+    fontes.push(o);
+    ganho.gain.setTargetAtTime(0.16, c.currentTime, 0.02);
+  } else if (nome === 'buzzer') {
     const o = c.createOscillator();
     o.type = 'square';
     o.frequency.value = 2300;

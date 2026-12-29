@@ -1,8 +1,8 @@
 // Tabuleiro: desenha o circuito em SVG e cuida de todo o toque
 // (puxar fio com encaixe magnético, tocar peças, pan, zoom com pinça, desfazer/refazer).
-import { simular } from '../motor/sim.js';
+import { simular, assentar } from '../motor/sim.js';
 import { MODELOS, definirEntrada } from '../motor/modelos.js';
-import { mesmoFio } from '../motor/validar.js';
+import { mesmoFio, virarPeca } from '../motor/validar.js';
 import { todosOsPinos, meiaExtensao } from '../pecas/geometria.js';
 import { corpoDaPeca, rotuloDaPeca, atualizarPeca } from './desenho.js';
 import { som, continuo } from './som.js';
@@ -36,7 +36,7 @@ export function criarTabuleiro(svg, cb = {}) {
     circ: { pecas: [], fios: [] }, livre: false, foco: new Set(),
     vista: { x: 0, y: 0, k: 1 }, selFio: null, selPeca: null, armado: null,
     hist: [], futuro: [], res: null, emCurto: false, quenteAvisado: false,
-    niveis: {}, queimas: new Map(), nFio: 0,
+    niveis: {}, queimas: new Map(), nFio: 0, viraveis: new Set(),
   };
   let pinos = [];
   const elPeca = new Map(), elFio = new Map(), elPino = new Map();
@@ -51,7 +51,9 @@ export function criarTabuleiro(svg, cb = {}) {
     cPecas.innerHTML = st.circ.pecas.map((p) => {
       const r = rotuloDaPeca(p);
       const [w, h] = meiaExtensao(p);
-      return `<g class="peca p-${p.tipo}${p.id === st.selPeca ? ' sel' : ''}" data-peca="${p.id}">
+      const viravel = st.viraveis.has(p.id);
+      return `<g class="peca p-${p.tipo}${p.id === st.selPeca ? ' sel' : ''}${viravel ? ' viravel' : ''}" data-peca="${p.id}">
+        ${viravel ? `<g class="selo-virar" transform="translate(0 ${-h - 16})"><circle r="12"/><path d="M-5 -2a5.5 5.5 0 1 1 1 5M-5 -6v4h4"/></g>` : ''}
         ${p.id === st.selPeca ? `<rect class="sel-caixa" x="${-w - 8}" y="${-h - 8}" width="${2 * w + 16}" height="${2 * h + 16}" rx="14"/>` : ''}
         <g class="corpo" transform="rotate(${p.rot ?? 0})">${corpoDaPeca(p)}</g>
         ${r ? `<text class="rotulo${r.mono ? ' mono' : ''}" x="${r.x}" y="${r.y}" text-anchor="${r.ancora}">${r.texto}</text>` : ''}
@@ -85,10 +87,13 @@ export function criarTabuleiro(svg, cb = {}) {
   }
 
   function caminho(a, b) {
-    const d = Math.hypot(b.x - a.x, b.y - a.y);
+    const d = Math.hypot(b.x - a.x, b.y - a.y) || 1;
     const k = Math.max(16, Math.min(90, d * 0.38));
-    const c1 = [a.x + a.dir[0] * k, a.y + a.dir[1] * k];
-    const c2 = [b.x + b.dir[0] * k, b.y + b.dir[1] * k];
+    // se o destino fica para trás do pino, a saída reta vira um laço: encurta a alça
+    const alca = (dir, dx, dy) => { const c = (dir[0] * dx + dir[1] * dy) / d; return c > 0.2 ? 1 : c > -0.3 ? 0.45 : 0.15; };
+    const ka = k * alca(a.dir, b.x - a.x, b.y - a.y), kb = k * alca(b.dir, a.x - b.x, a.y - b.y);
+    const c1 = [a.x + a.dir[0] * ka, a.y + a.dir[1] * ka];
+    const c2 = [b.x + b.dir[0] * kb, b.y + b.dir[1] * kb];
     const pts = [];
     for (let i = 0; i <= 24; i++) {
       const t = i / 24, u = 1 - t;
@@ -161,8 +166,21 @@ export function criarTabuleiro(svg, cb = {}) {
 
   // ---------- simulação ----------
   function recalcular(motivo = 'entrada') {
-    st.res = simular(st.circ);
+    st.res = assentar(st.circ);
     const res = st.res;
+
+    let zumbe = false;
+    for (const ev of res.eventos) {
+      const p = peca(ev.peca);
+      if (ev.tipo === 'clique' && motivo !== 'carga') som.rele(ev.ativo);
+      if (ev.tipo === 'oscila') zumbe = true;
+      if (ev.tipo === 'pico' && motivo !== 'carga' && st.mostrarPico) {
+        som.pico();
+        if (p) raio(p.x - 60, p.y - 10);
+        cb.aoAviso?.('Pico de tensão! A bobina devolveu a energia de uma vez. Falta um diodo de roda-livre nela.', 'erro');
+      }
+    }
+    continuo('zumbido', zumbe);
 
     for (const f of res.falhas) if (f.tipo === 'queima') agendarQueima(f.peca);
 
@@ -204,7 +222,9 @@ export function criarTabuleiro(svg, cb = {}) {
       p.estado.queimado = true;
       som.queima();
       fumaca(p.x, p.y - 20);
-      cb.aoAviso?.('O LED queimou: passou corrente demais. Toque nele para trocar.', 'erro');
+      cb.aoAviso?.(p.tipo === 'lampada'
+        ? 'A lâmpada queimou: tensão demais para ela. Toque nela para trocar.'
+        : 'O LED queimou: passou corrente demais. Toque nele para trocar.', 'erro');
       recalcular('queima');
     }, 380));
   }
@@ -283,6 +303,14 @@ export function criarTabuleiro(svg, cb = {}) {
   }
 
   function tocarPeca(p) {
+    if (st.viraveis.has(p.id)) {
+      registrar();
+      virarPeca(st.circ, p.id);
+      desenhar();
+      som.chave(true);
+      recalcular('fio');
+      return;
+    }
     if (p.estado.queimado) {
       p.estado.queimado = false;
       som.encaixe();
@@ -379,6 +407,13 @@ export function criarTabuleiro(svg, cb = {}) {
       const [w, h] = meiaExtensao(p);
       x0 = Math.min(x0, p.x - w - 30); x1 = Math.max(x1, p.x + w + 30);
       y0 = Math.min(y0, p.y - h - 34); y1 = Math.max(y1, p.y + h + 26);
+      // o rótulo da peça também precisa caber na tela
+      const rot = rotuloDaPeca(p);
+      if (rot) {
+        const larg = rot.texto.length * 8.5 + 8;
+        if (rot.ancora === 'end') x0 = Math.min(x0, p.x + rot.x - larg);
+        else if (rot.ancora === 'start') x1 = Math.max(x1, p.x + rot.x + larg);
+      }
     }
     const k = Math.max(K_MIN, Math.min(1.5, r.width / (x1 - x0), r.height / (y1 - y0)));
     st.vista = { k, x: r.width / 2 - k * (x0 + x1) / 2, y: r.height / 2 - k * (y0 + y1) / 2 };
@@ -415,6 +450,7 @@ export function criarTabuleiro(svg, cb = {}) {
   }
   const faisca = (x, y) => fx('fx-faisca', x, y,
     `<g>${[0, 60, 120, 180, 240, 300].map((a) => `<path d="M0 -11V-21" transform="rotate(${a})"/>`).join('')}</g>`, 420);
+  const raio = (x, y) => fx('fx-raio', x, y, '<path d="M2 -26L-12 2H-1L-6 26L14 -6H3Z"/>', 520);
   const fumaca = (x, y) => fx('fx-fumaca', x, y,
     '<circle r="9" cx="-6"/><circle r="12" cx="5" cy="-8"/><circle r="8" cx="-2" cy="-18"/>', 1100);
 
@@ -592,6 +628,11 @@ export function criarTabuleiro(svg, cb = {}) {
         }
       }
       for (const [, el] of elPeca) {
+        if (el.dataset.oscila) {
+          // braço do relé batendo entre NF e NA
+          el.querySelector('.braco')?.setAttribute('transform', `rotate(${Math.floor(t / 45) % 2 ? 29 : -29} 48 10)`);
+          continue;
+        }
         const giro = Number(el.dataset.giro || 0);
         if (!giro) continue;
         const a = (Number(el.dataset.ang || 0) + giro * 900 * dt) % 360;
@@ -605,7 +646,9 @@ export function criarTabuleiro(svg, cb = {}) {
 
   // ---------- API ----------
   return {
-    carregar(circ, { livre = false, foco = [] } = {}) {
+    carregar(circ, { livre = false, foco = [], viraveis = [], mostrarPico = false } = {}) {
+      st.viraveis = new Set(viraveis);
+      st.mostrarPico = mostrarPico;
       for (const t of st.queimas.values()) clearTimeout(t);
       st.queimas.clear();
       st.circ = JSON.parse(JSON.stringify(circ));
@@ -639,7 +682,17 @@ export function criarTabuleiro(svg, cb = {}) {
       if (mudou && !mudo) som.chave(true);
       recalcular('entrada');
     },
-    silenciar() { continuo('motor', false); continuo('buzzer', false); },
+    silenciar() { continuo('motor', false); continuo('buzzer', false); continuo('zumbido', false); },
+    // Volta tudo ao repouso (entradas soltas, relés desarmados) sem mexer nos fios. Usado antes de um teste em sequência.
+    reiniciar() {
+      for (const p of st.circ.pecas) {
+        delete p.estado.ativo; delete p.estado.oscila; delete p.estado.iAnt;
+        const tipo = MODELOS[p.tipo].entrada;
+        if (tipo === 'bool') p.estado.fechada = false;
+        else if (tipo === 'ab') p.estado.pos = 'a';
+      }
+      recalcular('carga');
+    },
     fioSelecionado: () => st.selFio,
     apagarFioSelecionado() { if (st.selFio) removerFio(st.selFio); },
     destacarFoco(forte) { svg.classList.toggle('dica-extra', forte); },
@@ -698,7 +751,11 @@ export function criarTabuleiro(svg, cb = {}) {
       const p = peca(st.selPeca);
       if (!p) return;
       registrar();
-      if (p.tipo === 'resistor') p.props.r = VALORES_R[(VALORES_R.indexOf(p.props.r) + 1) % VALORES_R.length];
+      if (p.tipo === 'fonte') p.props.v = (p.props.v ?? 5) === 5 ? 12 : 5;
+      else if (['lampada', 'motor', 'rele'].includes(p.tipo)) { p.props.vn = (p.props.vn ?? 5) === 5 ? 12 : 5; p.estado.queimado = false; }
+      else if (p.tipo === 'botao') p.props.nf = !p.props.nf;
+      else if (p.tipo === 'diodo') virarPeca(st.circ, p.id);
+      else if (p.tipo === 'resistor') p.props.r = VALORES_R[(VALORES_R.indexOf(p.props.r) + 1) % VALORES_R.length];
       else if (p.tipo === 'led') { p.props.cor = CORES_LED[(CORES_LED.indexOf(p.props.cor) + 1) % CORES_LED.length]; p.estado.queimado = false; }
       else return;
       desenhar();

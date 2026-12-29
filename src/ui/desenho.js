@@ -36,14 +36,14 @@ const SOMBRA = 'fill="#06201c" opacity=".38"';
 const PERNA = 'stroke="#c9ced5" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"';
 
 const CORPOS = {
-  fonte: () => `
+  fonte: (p) => `
     <rect x="-34" y="-64" width="16" height="22" rx="4" fill="url(#g-metal)" stroke="#6f7680"/>
     <rect x="18" y="-64" width="16" height="22" rx="4" fill="url(#g-metal)" stroke="#6f7680"/>
     <rect x="-52" y="-46" width="104" height="112" rx="18" ${SOMBRA} transform="translate(4 6)"/>
     <rect x="-52" y="-46" width="104" height="112" rx="18" fill="url(#g-fonte)" stroke="#12161b" stroke-width="2"/>
-    <path d="M-52 -20h104" stroke="#ffcf3f" stroke-width="3"/>
+    <path d="M-52 -20h104" stroke="${(p.props?.v ?? 5) > 5 ? '#ff6b4a' : '#ffcf3f'}" stroke-width="${(p.props?.v ?? 5) > 5 ? 6 : 3}"/>
     <path class="raio" d="M6 -8l-20 27h13l-6 23 22-31h-13z" fill="#ffcf3f"/>
-    <text x="0" y="58" text-anchor="middle" class="t-fonte">5 V</text>
+    <text x="0" y="58" text-anchor="middle" class="t-fonte">${p.props?.v ?? 5} V</text>
     <circle class="status" cx="38" cy="-33" r="4.5" fill="#3fe07a"/>
     <g class="selo-curto"><rect x="-38" y="-6" width="76" height="26" rx="8" fill="#ff3b30"/><text x="0" y="12" text-anchor="middle" class="t-curto">CURTO</text></g>`,
 
@@ -52,7 +52,7 @@ const CORPOS = {
     <path d="M-20 50V40Q-20 31-9 29M20 50V40Q20 31 9 29" ${PERNA}/>
     <rect x="-14" y="14" width="28" height="19" rx="4" fill="url(#g-metal)" stroke="#7d848e"/>
     <path d="M-14 21h28M-14 27h28" stroke="#7d848e" stroke-width="1.2"/>
-    <circle cx="0" cy="-10" r="30" fill="#dff3ee" fill-opacity=".14" stroke="#e8f5f1" stroke-opacity=".65" stroke-width="2"/>
+    <circle class="vidro" cx="0" cy="-10" r="30" fill="#dff3ee" fill-opacity=".14" stroke="#e8f5f1" stroke-opacity=".65" stroke-width="2"/>
     <circle class="luz" cx="0" cy="-10" r="29" fill="#ffd65c" opacity="0"/>
     <path class="filamento" d="M-8 14V-2q0-10 4-4q4 8 8 0q4-6 4 4V14" fill="none" stroke="#b98a3a" stroke-width="2" stroke-linecap="round"/>
     <path d="M-19 -22q5-11 16-13" stroke="#fff" stroke-opacity=".5" stroke-width="3" fill="none" stroke-linecap="round"/>`,
@@ -95,13 +95,13 @@ const CORPOS = {
       <circle cx="27" cy="0" r="8.5" fill="#ff6b4a" stroke="#b63c22" stroke-width="1.5"/>
     </g>`,
 
-  botao: () => `
+  botao: (p) => `
     <path d="M-44 0H-26M26 0H44" ${PERNA}/>
     <rect x="-27" y="-27" width="54" height="54" rx="12" ${SOMBRA} transform="translate(3 5)"/>
     <rect x="-27" y="-27" width="54" height="54" rx="12" fill="#2b3038" stroke="#12161b" stroke-width="2"/>
     <circle cx="0" cy="3" r="19" fill="#000" opacity=".3"/>
     <g class="tampa">
-      <circle r="18" fill="#ff6b4a" stroke="#b63c22" stroke-width="2"/>
+      <circle r="18" fill="${p.props?.nf ? '#e23b3b' : '#35c46b'}" stroke="${p.props?.nf ? '#8f1d17' : '#1c7a3d'}" stroke-width="2"/>
       <path d="M-10 -7q4-7 12-7" stroke="#fff" stroke-opacity=".5" stroke-width="3" fill="none" stroke-linecap="round"/>
     </g>`,
 
@@ -136,6 +136,37 @@ const CORPOS = {
       <circle cx="0" cy="-23" r="8.5" fill="#ff6b4a" stroke="#b63c22" stroke-width="1.5"/>
     </g>`,
 
+  diodo: () => `
+    <path d="M-44 0H-22M22 0H44" ${PERNA}/>
+    <rect x="-22" y="-9" width="44" height="18" rx="4" ${SOMBRA} transform="translate(2 4)"/>
+    <rect x="-22" y="-9" width="44" height="18" rx="4" fill="#23262b" stroke="#000" stroke-width="1.5"/>
+    <rect x="10" y="-9" width="7" height="18" fill="#d5dae0"/>
+    <path d="M-10 -5V5L0 0Z" fill="#5b626c"/>`,
+
+  rele: (p) => `
+    <path d="M-84 52V8M-36 52V8M12 52V-22H26M48 52V10M84 52V-22H70" ${PERNA}/>
+    <rect x="-100" y="-52" width="200" height="88" rx="14" ${SOMBRA} transform="translate(4 6)"/>
+    <rect x="-100" y="-52" width="200" height="88" rx="14" fill="#2f73b8" stroke="#143f6b" stroke-width="2"/>
+    <rect x="-92" y="-44" width="184" height="64" rx="9" fill="#0b2744" opacity=".62"/>
+    <path d="M-84 20V8M-36 20V8M12 20V-22H26M48 20V10M84 20V-22H70" stroke="#c9ced5" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+    <g class="bobina">
+      <rect x="-88" y="-32" width="56" height="42" rx="6" fill="#c67a34" stroke="#7d4311" stroke-width="1.5"/>
+      <path d="M-80 -32V10M-72 -32V10M-64 -32V10M-56 -32V10M-48 -32V10M-40 -32V10" stroke="#7d4311" stroke-width="1.5"/>
+      <rect class="campo" x="-88" y="-32" width="56" height="42" rx="6" fill="#ffcf3f" opacity="0"/>
+    </g>
+    <rect x="-32" y="-16" width="16" height="10" rx="2" fill="#9aa3ad" stroke="#5b626c"/>
+    <circle cx="30" cy="-22" r="4.5" fill="#e8b04a" stroke="#8a6417"/>
+    <circle cx="66" cy="-22" r="4.5" fill="#e8b04a" stroke="#8a6417"/>
+    <g class="braco">
+      <rect x="45" y="-28" width="6" height="40" rx="3" fill="url(#g-metal)" stroke="#6f7680"/>
+      <circle cx="48" cy="-24" r="4" fill="#e8b04a" stroke="#8a6417"/>
+    </g>
+    <circle cx="48" cy="10" r="5" fill="#e8ecef" stroke="#6f7680"/>
+    <text x="-60" y="31" text-anchor="middle" class="t-rele">BOBINA ${p.props?.vn ?? 5}V</text>
+    <text x="12" y="31" text-anchor="middle" class="t-rele">NF</text>
+    <text x="48" y="31" text-anchor="middle" class="t-rele">C</text>
+    <text x="84" y="31" text-anchor="middle" class="t-rele">NA</text>`,
+
   trilha: (p) => {
     const [w] = meiaExtensao({ ...p, rot: 0 });
     const gnd = (p.props?.cor ?? 'gnd') === 'gnd';
@@ -156,15 +187,17 @@ export function rotuloDaPeca(peca) {
   let texto = peca.rotulo ?? '';
   if (peca.tipo === 'resistor') texto = textoResistor(peca.props?.r ?? 220);
   if (peca.tipo === 'trilha') texto = (peca.props?.cor ?? 'gnd') === 'gnd' ? 'GND' : '+';
+  if (!texto && ['lampada', 'motor'].includes(peca.tipo) && peca.props?.vn === 12) texto = '12 V';
+  if (!texto && peca.tipo === 'botao' && peca.props?.nf) texto = 'NF';
   if (!texto) return null;
   const emLinha = ['resistor', 'chave', 'botao'].includes(peca.tipo);
   if (peca.tipo === 'trilha') return { texto, x: w + 8, y: 4, ancora: 'start', mono: true };
   if (emLinha) {
     return (peca.rot ?? 0) % 180 === 0
       ? { texto, x: 0, y: h + 16, ancora: 'middle', mono: peca.tipo === 'resistor' }
-      : { texto, x: w + 10, y: 4, ancora: 'start', mono: peca.tipo === 'resistor' };
+      : { texto, x: -w - 10, y: 5, ancora: 'end', mono: peca.tipo === 'resistor' };
   }
-  const topo = { lampada: 48, led: 36, motor: 44, buzzer: 38, comutadora: 46 }[peca.tipo] ?? h;
+  const topo = ((peca.rot ?? 0) % 180 === 0 ? { lampada: 48, led: 36, motor: 44, buzzer: 38, comutadora: 46 }[peca.tipo] : null) ?? h;
   return { texto, x: 0, y: -topo - 8, ancora: 'middle' };
 }
 
@@ -175,8 +208,16 @@ export function atualizarPeca(el, peca, obs) {
     case 'fonte':
       el.classList.toggle('desarmada', !!obs?.desarmada);
       break;
+    case 'rele': {
+      const ativo = !!peca.estado?.ativo;
+      el.dataset.oscila = peca.estado?.oscila ? '1' : '';
+      if (!peca.estado?.oscila) girarAlavanca(q('.braco'), ativo ? 29 : -29, 48, 10);
+      q('.campo').setAttribute('opacity', ativo ? '.55' : '0');
+      break;
+    }
     case 'lampada': {
-      const b = Math.min(1, obs?.brilho ?? 0);
+      el.classList.toggle('queimado', !!peca.estado?.queimado);
+      const b = peca.estado?.queimado ? 0 : Math.min(1, obs?.brilho ?? 0);
       const v = b < 0.03 ? 0 : 0.25 + 0.75 * Math.sqrt(b);
       q('.halo').setAttribute('opacity', (v * 0.95).toFixed(2));
       q('.luz').setAttribute('opacity', (v * 0.92).toFixed(2));

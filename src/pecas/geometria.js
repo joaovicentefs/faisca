@@ -13,6 +13,10 @@ export const GEOMETRIA = {
   botao:      { meia: [44, 30], pinos: { a: { x: -44, y: 0, dir: ESQ }, b: { x: 44, y: 0, dir: DIR } } },
   motor:      { meia: [38, 52], pinos: { a: { x: -20, y: 52, dir: BAIXO }, b: { x: 20, y: 52, dir: BAIXO } } },
   buzzer:     { meia: [32, 48], pinos: { pos: { x: -20, y: 48, dir: BAIXO, rotulo: '+' }, neg: { x: 20, y: 48, dir: BAIXO, rotulo: '−' } } },
+  diodo:      { meia: [44, 14], pinos: { a: { x: -44, y: 0, dir: ESQ, rotulo: 'A' }, k: { x: 44, y: 0, dir: DIR, rotulo: 'K' } } },
+  rele:       { meia: [100, 52], pinos: {
+    b1: { x: -84, y: 52, dir: BAIXO }, b2: { x: -36, y: 52, dir: BAIXO },
+    nf: { x: 12, y: 52, dir: BAIXO }, com: { x: 48, y: 52, dir: BAIXO }, na: { x: 84, y: 52, dir: BAIXO } } },
   comutadora: { meia: [48, 40], pinos: { c: { x: 0, y: 40, dir: BAIXO, rotulo: 'C' }, a: { x: -34, y: -36, dir: CIMA, rotulo: 'A' }, b: { x: 34, y: -36, dir: CIMA, rotulo: 'B' } } },
 };
 

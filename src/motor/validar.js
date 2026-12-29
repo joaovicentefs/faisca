@@ -1,13 +1,22 @@
 // Validação de fase por cenários, como uma tabela-verdade ao vivo:
 // para cada linha, ajusta as entradas, simula e compara as saídas esperadas.
-import { simular } from './sim.js';
-import { definirEntrada, lerEntrada } from './modelos.js';
+import { assentar } from './sim.js';
+import { definirEntrada, lerEntrada, pinosDe } from './modelos.js';
 
 export function clonar(circ) {
   return {
     pecas: circ.pecas.map((p) => ({ ...p, props: { ...p.props }, estado: { ...p.estado } })),
     fios: circ.fios.map((f) => ({ ...f })),
   };
+}
+
+// Vira uma peça de dois pinos (diodo) no lugar: ela gira 180° e os fios continuam nos mesmos furos.
+export function virarPeca(circ, id) {
+  const p = circ.pecas.find((q) => q.id === id);
+  const [x, y] = pinosDe(p);
+  p.rot = ((p.rot ?? 0) + 180) % 360;
+  const troca = (ref) => (ref === `${id}.${x}` ? `${id}.${y}` : ref === `${id}.${y}` ? `${id}.${x}` : ref);
+  for (const f of circ.fios) { f.de = troca(f.de); f.para = troca(f.para); }
 }
 
 // Monta o circuito inicial de uma fase a partir da descrição declarativa.
@@ -37,31 +46,82 @@ export function aplicarPassos(circ, passos) {
   }
   let n = c.fios.length;
   for (const [de, para] of passos.ligar ?? []) c.fios.push({ id: 's' + ++n, de, para });
+  for (const id of passos.virar ?? []) virarPeca(c, id);
   return c;
 }
 
-export function avaliarLinha(circ, teste) {
+// Uma saída confere com o esperado? ('horario' e 'anti' olham o sentido do motor.)
+export function confere(obs, esperado) {
+  if (esperado === 'horario' || esperado === 'anti') return obs?.sentido === esperado;
+  return obs?.nivel === esperado;
+}
+
+// Cópia do circuito como se tivesse acabado de ser montado: peças novas, relés soltos, entradas em repouso.
+export function emRepouso(circ, fase) {
   const c = clonar(circ);
   for (const p of c.pecas) {
-    if (p.estado.queimado) p.estado.queimado = false;     // a avaliação ideal usa peças novas
-    if (teste.quando && p.id in teste.quando) definirEntrada(p, teste.quando[p.id]);
+    delete p.estado.queimado;
+    delete p.estado.ativo;
+    delete p.estado.oscila;
+    delete p.estado.iAnt;
+    if (fase?.sequencia && (fase.entradas ?? []).includes(p.id)) {
+      definirEntrada(p, fase.pecas.find((q) => q.id === p.id)?.estado?.pos === 'b' ? 'b' : false);
+    }
   }
-  const r = simular(c);
+  return c;
+}
+
+// O pico da bobina só conta como falha depois que o diodo de roda-livre foi apresentado
+// (fase 8 do capítulo 2 em diante). Antes disso o jogo não cobra o que ainda não ensinou.
+export function picoVale(fase) {
+  return fase?.exigeDiodo ?? (fase?.cap ?? 0) > 2;
+}
+export function falhasQueValem(falhas, fase) {
+  return picoVale(fase) ? falhas : falhas.filter((f) => f.tipo !== 'pico');
+}
+
+function medir(c, teste, fase) {
+  for (const p of c.pecas) if (teste.quando && p.id in teste.quando) definirEntrada(p, teste.quando[p.id]);
+  const r = assentar(c);
+  r.falhas = falhasQueValem(r.falhas, fase);
   const obtido = {};
   let ok = r.falhas.length === 0;
   for (const [id, esperado] of Object.entries(teste.espera)) {
-    obtido[id] = r.pecas[id]?.nivel;
-    if (obtido[id] !== esperado) ok = false;
+    obtido[id] = r.pecas[id]?.sentido ?? r.pecas[id]?.nivel;
+    if (!confere(r.pecas[id], esperado)) ok = false;
   }
   return { ok, obtido, falhas: r.falhas };
 }
 
-// Avalia todas as tabelas aceitas pela fase e devolve a que mais combina com o circuito.
+export function avaliarLinha(circ, teste, fase) {
+  return medir(emRepouso(circ), teste, fase);
+}
+
+// Entradas acumuladas em cada passo de uma sequência (cada passo só diz o que muda).
+export function entradasPorPasso(fase) {
+  const atual = {};
+  for (const id of fase.entradas ?? []) {
+    const p = fase.pecas.find((q) => q.id === id);
+    atual[id] = MODELOS_ENTRADA_AB.has(p.tipo) ? 'a' : false;
+  }
+  return fase.sequencia.map((passo) => ({ ...Object.assign(atual, passo.quando) }));
+}
+const MODELOS_ENTRADA_AB = new Set(['comutadora']);
+
+// Avalia a fase. Tabela comum: cada linha parte do circuito em repouso, e vale a tabela que mais combina.
+// Sequência: os passos rodam em ordem no mesmo circuito, porque relés guardam estado.
 export function avaliar(fase, circ) {
+  if (fase.sequencia) {
+    const c = emRepouso(circ, fase);
+    assentar(c);
+    const linhas = fase.sequencia.map((passo) => medir(c, passo, fase));
+    const acertos = linhas.filter((l) => l.ok).length;
+    return { indice: 0, tabela: fase.sequencia, linhas, acertos, ok: acertos === linhas.length, sequencial: true };
+  }
   const tabelas = [fase.testes, ...(fase.alternativas ?? [])];
   let melhor = null;
   tabelas.forEach((tabela, indice) => {
-    const linhas = tabela.map((t) => avaliarLinha(circ, t));
+    const linhas = tabela.map((t) => avaliarLinha(circ, t, fase));
     const acertos = linhas.filter((l) => l.ok).length;
     if (!melhor || acertos > melhor.acertos) {
       melhor = { indice, tabela, linhas, acertos, ok: acertos === tabela.length };

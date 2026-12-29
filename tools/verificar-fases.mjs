@@ -6,11 +6,11 @@
 // armadilhas detectadas pelo motor e ausência de fases duplicadas.
 import { CAPITULOS, FASES, LIBERA_PECA } from '../src/fases/index.js';
 import { MODELOS, pinosDe } from '../src/motor/modelos.js';
-import { simular } from '../src/motor/sim.js';
+import { simular, assentar } from '../src/motor/sim.js';
 import { avaliar, circuitoDaFase, aplicarPassos } from '../src/motor/validar.js';
 import { todosOsPinos, meiaExtensao } from '../src/pecas/geometria.js';
 
-const NIVEIS = new Set(['on', 'fraco', 'off']);
+const NIVEIS = new Set(['on', 'fraco', 'off', 'horario', 'anti', 'oscila']);
 const erros = [];
 let checagens = 0;
 const ok = (cond, fase, msg) => { checagens++; if (!cond) erros.push(`[${fase}] ${msg}`); };
@@ -43,22 +43,26 @@ for (const fase of FASES) {
   for (const [a, b] of [...(fase.solucao.ligar ?? []), ...(fase.solucao.remover ?? [])]) {
     ok(pinoValido(a) && pinoValido(b), F, `solução usa pino inexistente: ${a} ↔ ${b}`);
   }
+  for (const id of [...(fase.solucao.virar ?? []), ...(fase.viraveis ?? [])]) ok(idsPecas.has(id), F, `peça a virar não existe: ${id}`);
+  ok(!!fase.testes !== !!fase.sequencia, F, 'a fase precisa de "testes" ou de "sequencia" (um dos dois)');
 
   // Entradas e testes
   for (const id of fase.entradas ?? []) {
     const p = fase.pecas.find((q) => q.id === id);
     ok(p && MODELOS[p.tipo].entrada, F, `entrada "${id}" não é chave, botão ou seletor`);
   }
-  const tabelas = [fase.testes, ...(fase.alternativas ?? [])];
+  const tabelas = fase.sequencia ? [fase.sequencia] : [fase.testes, ...(fase.alternativas ?? [])];
   for (const tabela of tabelas) {
     ok(tabela.length >= 1, F, 'tabela de testes vazia');
     const vistos = new Set();
     for (const t of tabela) {
       const chave = JSON.stringify(t.quando ?? {});
-      ok(!vistos.has(chave), F, `cenário repetido na tabela: ${chave}`);
+      if (!fase.sequencia) {
+        ok(!vistos.has(chave), F, `cenário repetido na tabela: ${chave}`);
+        ok((fase.entradas ?? []).every((id) => id in (t.quando ?? {})), F, 'teste não define todas as entradas');
+      } else ok(t.rotulo, F, 'passo de sequência sem rótulo');
       vistos.add(chave);
       ok(Object.keys(t.quando ?? {}).every((id) => (fase.entradas ?? []).includes(id)), F, 'teste usa entrada não declarada');
-      ok((fase.entradas ?? []).every((id) => id in (t.quando ?? {})), F, 'teste não define todas as entradas');
       for (const [id, nivel] of Object.entries(t.espera)) {
         const p = fase.pecas.find((q) => q.id === id);
         ok(p && MODELOS[p.tipo].saida, F, `teste espera saída em "${id}", que não é uma saída`);
@@ -93,7 +97,7 @@ for (const fase of FASES) {
       JSON.stringify(r.linhas.filter((l) => !l.ok).map((l) => ({ obtido: l.obtido, falhas: l.falhas.map((f) => f.tipo) }))));
     const fiosDoJogador = resolvido.fios.filter((f) => !f.fixo).length;
     ok(fiosDoJogador <= fase.par, F, `par (${fase.par}) menor que a solução de referência (${fiosDoJogador} fios)`);
-    ok(JSON.stringify(simular(resolvido)) === JSON.stringify(simular(resolvido)), F, 'simulação não determinística');
+    ok(JSON.stringify(avaliar(fase, resolvido)) === JSON.stringify(avaliar(fase, resolvido)), F, 'simulação não determinística');
 
     for (const arm of fase.armadilhas ?? []) {
       const errado = aplicarPassos(circ, arm);
@@ -109,7 +113,7 @@ for (const fase of FASES) {
 
   // Fases duplicadas: mesmas peças, mesmos fios iniciais e mesmos testes
   const assinatura = JSON.stringify([
-    fase.pecas.map((p) => [p.tipo, p.props ?? {}]).sort(), (fase.fios ?? []).map((f) => [f.de, f.para]).sort(), fase.testes,
+    fase.pecas.map((p) => [p.tipo, p.props ?? {}]).sort(), (fase.fios ?? []).map((f) => [f.de, f.para]).sort(), fase.testes ?? fase.sequencia,
   ]);
   ok(!assinaturas.has(assinatura), F, `fase duplicada de ${assinaturas.get(assinatura)}`);
   assinaturas.set(assinatura, F);
@@ -144,6 +148,33 @@ for (const cap of CAPITULOS) {
   ok(r.pecas.v.desarmada && r.falhas[0]?.tipo === 'curto', F, 'fio direto do + ao GND deveria desarmar a fonte');
   r = simular(mk([fonteP, { id: 'a', tipo: 'lampada' }], [['v.pos', 'a.a']]));
   ok(Math.abs(r.pecas.a.i) < 1e-6, F, 'sem caminho de volta ao GND não pode haver corrente');
+}
+
+// Física do relé: arma, solta, isola, dá pico sem diodo e oscila quando corta a própria bobina
+{
+  const F = 'motor';
+  const mk = (pecas, fios) => ({ pecas: pecas.map((p) => ({ props: {}, estado: {}, ...p })), fios: fios.map(([de, para], i) => ({ id: 'f' + i, de, para })) });
+  const base = [{ id: 'v', tipo: 'fonte' }, { id: 'b', tipo: 'botao' }, { id: 'k', tipo: 'rele' }];
+  const fiosBobina = [['v.pos', 'b.a'], ['b.b', 'k.b1'], ['k.b2', 'v.neg']];
+  let c = mk(base, fiosBobina);
+  ok(assentar(c).pecas.k.nivel === 'off', F, 'relé sem corrente deveria ficar solto');
+  c.pecas[1].estado.fechada = true;
+  let r = assentar(c);
+  ok(r.pecas.k.nivel === 'on' && Math.abs(r.pecas.k.i - 0.071) < 0.002, F, 'relé de 5 V deveria armar com ~71 mA');
+  c.pecas[1].estado.fechada = false;
+  ok(assentar(c).falhas.some((f) => f.tipo === 'pico'), F, 'bobina cortada sem diodo deveria dar pico');
+  c = mk([...base, { id: 'd', tipo: 'diodo' }], [...fiosBobina, ['d.k', 'k.b1'], ['d.a', 'k.b2']]);
+  assentar(c); c.pecas[1].estado.fechada = true; assentar(c); c.pecas[1].estado.fechada = false;
+  ok(assentar(c).falhas.length === 0, F, 'com diodo de roda-livre não pode haver pico');
+  c = mk([...base, { id: 'v2', tipo: 'fonte', props: { v: 12 } }, { id: 'l', tipo: 'lampada', props: { vn: 12 } }],
+    [...fiosBobina, ['v2.pos', 'k.com'], ['k.na', 'l.a'], ['l.b', 'v2.neg']]);
+  c.pecas[1].estado.fechada = true;
+  r = assentar(c);
+  ok(r.pecas.l.nivel === 'on' && Math.abs(r.pecas.v.i - 0.071) < 0.002, F, 'carga de 12 V pelo contato não pode puxar corrente da fonte de comando (isolamento)');
+  c = mk([{ id: 'v', tipo: 'fonte' }, { id: 'k', tipo: 'rele' }], [['v.pos', 'k.com'], ['k.nf', 'k.b2'], ['k.b1', 'v.neg']]);
+  ok(assentar(c).pecas.k.nivel === 'oscila', F, 'relé que corta a própria bobina deveria oscilar');
+  c = mk([{ id: 'v', tipo: 'fonte', props: { v: 12 } }, { id: 'l', tipo: 'lampada' }], [['v.pos', 'l.a'], ['l.b', 'v.neg']]);
+  ok(assentar(c).falhas.some((f) => f.tipo === 'queima'), F, 'lâmpada de 5 V em 12 V deveria queimar');
 }
 
 if (erros.length) {

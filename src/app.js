@@ -1,6 +1,7 @@
 // Faísca — telas, progresso e regras de fase. O circuito em si vive em ui/tabuleiro.js e motor/.
 import { FASES, CAPITULOS, ROTEIRO, LIBERA_PECA } from './fases/index.js';
-import { avaliar, circuitoDaFase, linhaAtual } from './motor/validar.js';
+import { avaliar, circuitoDaFase, linhaAtual, confere, entradasPorPasso, picoVale, falhasQueValem } from './motor/validar.js';
+import { lerEntrada } from './motor/modelos.js';
 import { MODELOS } from './motor/modelos.js';
 import { meiaExtensao } from './pecas/geometria.js';
 import { criarTabuleiro } from './ui/tabuleiro.js';
@@ -30,7 +31,8 @@ const estrelas = (n, classe = '') => `<span class="estrelas ${classe}" aria-labe
 const PALAVRA = {
   lampada: { on: 'acesa', fraco: 'fraca', off: 'apagada' },
   led: { on: 'aceso', fraco: 'fraco', off: 'apagado' },
-  motor: { on: 'girando', fraco: 'devagar', off: 'parada' },
+  motor: { on: 'girando', fraco: 'devagar', off: 'parado', horario: 'girando para a direita', anti: 'girando para a esquerda' },
+  rele: { on: 'armado', off: 'solto', oscila: 'vibrando' },
   buzzer: { on: 'tocando', fraco: 'baixo', off: 'mudo' },
 };
 const ENTRADA = {
@@ -86,8 +88,8 @@ function desenharInicio() {
 
   $('#inicio-progresso').textContent = `${feitas} de ${total} fases · ${soma} de ${total * 3} estrelas`;
   $('#btn-continuar').innerHTML = prox
-    ? `<span class="rot">${feitas ? 'Continuar' : 'Começar'}</span><strong>Fase ${prox.n} · ${esc(prox.titulo)}</strong>`
-    : '<span class="rot">Capítulo concluído</span><strong>Jogar de novo qualquer fase</strong>';
+    ? `<span class="rot">${feitas ? 'Continuar' : 'Começar'} · capítulo ${prox.cap}</span><strong>Fase ${prox.n} · ${esc(prox.titulo)}</strong>`
+    : '<span class="rot">Tudo concluído por enquanto</span><strong>Jogar de novo qualquer fase</strong>';
   $('#btn-continuar').dataset.fase = prox?.id ?? '';
 
   $('#capitulos').innerHTML = CAPITULOS.map((c) => {
@@ -147,7 +149,7 @@ function abrirFase(id) {
   $('#btn-testar').disabled = false;
   esconderAviso();
   tab.destacarFoco(false);
-  tab.carregar(circuitoDaFase(f), { foco: f.foco ?? [] });
+  tab.carregar(circuitoDaFase(f), { foco: f.foco ?? [], viraveis: f.viraveis ?? [], mostrarPico: picoVale(f) });
 }
 
 function nomePeca(p) { return p.rotulo ?? MODELOS[p.tipo].nome; }
@@ -162,9 +164,14 @@ function textoQuando(teste, circ) {
 const trivial = (t) => Object.values(t.espera).every((n) => n === 'off');
 
 function linhaConfere(teste, res, circ) {
-  if (res.falhas.length) return false;
+  if (falhasQueValem(res.falhas, fase).length) return false;
   if (circ.pecas.some((p) => p.estado.queimado)) return false;
-  return Object.entries(teste.espera).every(([id, n]) => res.pecas[id]?.nivel === n);
+  return Object.entries(teste.espera).every(([id, n]) => confere(res.pecas[id], n));
+}
+
+// Sequência: o passo i vale quando as entradas estão como ele pede e as saídas conferem.
+function entradasBatem(circ, esperado) {
+  return Object.entries(esperado).every(([id, v]) => lerEntrada(circ.pecas.find((p) => p.id === id)) === v);
 }
 
 function aoMudar(res, motivo) {
@@ -186,8 +193,21 @@ function aoMudar(res, motivo) {
   const av = avaliar(fase, circ);
   if (av.indice !== tabelaIdx) { tabelaIdx = av.indice; vistos.clear(); }
   const tabela = av.tabela;
-  const i = linhaAtual(tabela, circ);
-  if (i >= 0 && !vistos.has(i) && linhaConfere(tabela[i], res, circ)) {
+  let i;
+  if (av.sequencial) {
+    // passos em ordem: um pico de tensão no meio do caminho zera a contagem
+    if (picoVale(fase) && res.eventos?.some((e) => e.tipo === 'pico')) vistos.clear();
+    i = Math.min(vistos.size, tabela.length - 1);
+    if (vistos.size < tabela.length && entradasBatem(circ, entradasPorPasso(fase)[i]) && linhaConfere(tabela[i], res, circ)) {
+      vistos.add(i);
+      if (linhaErro === i) linhaErro = -1;
+      if (motivo !== 'carga') som.certo();
+      i = Math.min(vistos.size, tabela.length - 1);
+    }
+  } else {
+    i = linhaAtual(tabela, circ);
+  }
+  if (!av.sequencial && i >= 0 && !vistos.has(i) && linhaConfere(tabela[i], res, circ)) {
     // "Tudo apagado" só conta depois que o circuito já provou que consegue ligar alguma coisa.
     const provou = [...vistos].some((j) => !trivial(tabela[j]));
     if (!trivial(tabela[i]) || provou) {
@@ -205,13 +225,13 @@ function aoMudar(res, motivo) {
 
 function desenharTestes(tabela, atual, circ) {
   const html = tabela.map((t, i) => {
-    const quando = textoQuando(t, circ);
+    const quando = t.rotulo ? `${i + 1}. ${t.rotulo}` : textoQuando(t, circ);
     const saidas = Object.entries(t.espera).map(([id, n]) => {
       const p = circ.pecas.find((x) => x.id === id);
       return `<span class="sai n-${n}"><i></i>${esc(nomePeca(p))} ${PALAVRA[p.tipo][n]}</span>`;
     }).join('');
     const st = vistos.has(i) ? 'ok' : linhaErro === i ? 'erro' : '';
-    return `<button class="teste ${st}${i === atual ? ' atual' : ''}" data-linha="${i}" ${quando ? '' : 'disabled'}>
+    return `<button class="teste ${st}${i === atual ? ' atual' : ''}" data-linha="${i}" ${quando && !t.rotulo ? '' : 'disabled'}>
       <span class="marca" aria-hidden="true"></span>
       <span class="txt">${quando ? `<span class="quando">${esc(quando)}</span>` : '<span class="quando">Meta</span>'}<span class="espera">${saidas}</span></span>
       <span class="sr">${vistos.has(i) ? 'confirmado' : 'a confirmar'}</span></button>`;
@@ -231,12 +251,13 @@ function explicar(teste, res, circ) {
     return 'Tem LED queimado. Toque nele para trocar e ponha um resistor no caminho.';
   }
   if (res.falhas.some((f) => f.tipo === 'quente')) return 'O resistor está torrando. Ele não pode ficar sozinho entre o + e o GND.';
-  const quando = textoQuando(teste, circ);
+  if (picoVale(fase) && res.falhas.some((f) => f.tipo === 'pico')) return 'Pico de tensão ao cortar a bobina. Falta o diodo de roda-livre em paralelo com ela.';
+  const quando = teste.rotulo ?? textoQuando(teste, circ);
   for (const [id, n] of Object.entries(teste.espera)) {
-    if (res.pecas[id]?.nivel === n) continue;
+    if (confere(res.pecas[id], n)) continue;
     const p = circ.pecas.find((x) => x.id === id);
-    const obtido = PALAVRA[p.tipo][res.pecas[id]?.nivel ?? 'off'];
-    return `${quando ? 'Com ' + quando + ': ' : ''}${nomePeca(p)} devia ficar ${PALAVRA[p.tipo][n]}, mas está ${obtido}.`;
+    const obtido = PALAVRA[p.tipo][res.pecas[id]?.sentido ?? res.pecas[id]?.nivel ?? 'off'];
+    return `${quando ? (teste.rotulo ? quando : 'Com ' + quando) + ': ' : ''}${nomePeca(p)} devia ficar ${PALAVRA[p.tipo][n]}, mas está ${obtido}.`;
   }
   return 'Quase. Confira cada linha dos testes.';
 }
@@ -247,8 +268,15 @@ async function testar() {
   $('#btn-testar').disabled = true;
   linhaErro = -1;
   const faseDoTeste = fase;
-  const tabela = avaliar(fase, tab.circuito()).tabela;
-  const ordem = tabela.map((_, i) => i).sort((a, b) => trivial(tabela[a]) - trivial(tabela[b]));
+  const av0 = avaliar(fase, tab.circuito());
+  const tabela = av0.tabela;
+  const ordem = tabela.map((_, i) => i);
+  if (av0.sequencial) {
+    // sequência começa do zero: tudo solto e relés desarmados
+    vistos.clear();
+    tab.reiniciar();
+    await espera(350);
+  } else ordem.sort((a, b) => trivial(tabela[a]) - trivial(tabela[b]));
   let falhou = false;
   for (const i of ordem) {
     if (fase !== faseDoTeste || modo !== 'fase') break;
@@ -306,7 +334,7 @@ function vencer() {
       <p class="sobre mono">FASE ${fase.n} · ${esc(fase.conceito.toUpperCase())}</p>
       <h2>Circuito funcionando</h2>
       <p class="aprendeu">${esc(fase.aprendeu)}</p>
-      ${fase.logica ? tabelaVerdade(fase, av, circ) : ''}
+      ${fase.logica && !fase.sequencia ? tabelaVerdade(fase, av, circ) : ''}
       <ul class="criterios">${criterios.map((c) => `<li class="${c.ok ? 'ok' : 'nao'}">${esc(c.texto)}</li>`).join('')}</ul>
       <div class="acoes">
         ${ultima ? '<button class="primario" data-acao="cartoes">Ver os cartões do capítulo</button>'
@@ -412,7 +440,7 @@ function abrirBancada() {
   desenharBandeja();
   desenharFerramentas(null);
   const salvo = prog.bancada?.pecas?.every((p) => MODELOS[p.tipo]) ? prog.bancada : BANCADA_INICIAL;
-  tab.carregar(salvo, { livre: true });
+  tab.carregar(salvo, { livre: true, mostrarPico: pecaLiberada('diodo') });
 }
 
 function miniatura(tipo) {
@@ -434,8 +462,9 @@ function desenharFerramentas(p) {
   const el = $('#ferramentas');
   if (modo !== 'bancada' || !p) { el.hidden = true; return; }
   el.hidden = false;
-  const extra = p.tipo === 'resistor' ? '<button data-ferr="valor">Trocar valor</button>'
-    : p.tipo === 'led' ? '<button data-ferr="valor">Trocar cor</button>' : '';
+  const rotuloValor = { resistor: 'Trocar valor', led: 'Trocar cor', fonte: '5 V / 12 V', lampada: '5 V / 12 V', motor: '5 V / 12 V',
+    rele: '5 V / 12 V', botao: 'NA / NF', diodo: 'Virar' }[p.tipo];
+  const extra = rotuloValor ? `<button data-ferr="valor">${rotuloValor}</button>` : '';
   el.innerHTML = `<span class="mono">${esc(MODELOS[p.tipo].nome.toUpperCase())}</span>
     <button data-ferr="girar">Girar</button>${extra}<button data-ferr="tirar" class="perigo">Tirar</button>`;
 }
@@ -493,7 +522,7 @@ document.addEventListener('click', (e) => {
       }
       return;
   }
-  if (b.dataset.linha !== undefined && fase && !rodando) {
+  if (b.dataset.linha !== undefined && fase && !rodando && !fase.sequencia) {
     const tabela = avaliar(fase, tab.circuito()).tabela;
     tab.definirEntradas(tabela[Number(b.dataset.linha)].quando ?? {});
     return;

@@ -19,6 +19,7 @@ export const MODELOS = {
     nome: 'Fonte 5 V',
     pinos: ['pos', 'neg'],
     elementos: (p) => [{ t: 'V', p: 'pos', n: 'neg', v: p.props?.v ?? 5, r: 0.25, imax: 1.5 }],
+    // (props.v: 5 V por padrão; 12 V nas fases de carga maior)
     observar: (p, V, I) => ({ i: I[0] ?? 0, nivel: (I[0] ?? 0) > 0.0005 ? 'on' : 'off' }),
   },
 
@@ -26,10 +27,15 @@ export const MODELOS = {
     nome: 'Lâmpada',
     pinos: ['a', 'b'],
     saida: true,
-    elementos: () => [{ t: 'R', a: 'a', b: 'b', g: 1 / 50 }],   // 5 V, 100 mA, 0,5 W
+    // 0,5 W na tensão nominal (5 V por padrão, 12 V com props.vn). Tensão demais queima o filamento.
+    elementos: (p) => (p.estado?.queimado ? [] : [{ t: 'R', a: 'a', b: 'b', g: 0.5 / ((p.props?.vn ?? 5) ** 2) }]),
     observar: (p, V, I) => {
-      const brilho = Math.abs((V.a - V.b) * I[0]) / 0.5;
-      return { i: I[0], brilho, nivel: brilho >= 0.6 ? 'on' : brilho >= 0.05 ? 'fraco' : 'off' };
+      const brilho = Math.abs((V.a - V.b) * (I[0] ?? 0)) / 0.5;
+      return {
+        i: I[0] ?? 0, brilho, queimado: !!p.estado?.queimado,
+        nivel: brilho >= 0.6 ? 'on' : brilho >= 0.05 ? 'fraco' : 'off',
+        falha: brilho > 2.5 ? 'queima' : null,
+      };
     },
   },
 
@@ -74,7 +80,8 @@ export const MODELOS = {
     nome: 'Botão',
     pinos: ['a', 'b'],
     entrada: 'bool',
-    elementos: (p) => (p.estado?.fechada ? [{ t: 'R', a: 'a', b: 'b', g: G_CONTATO }] : []),
+    // estado.fechada = apertado. Botão NF (props.nf) conduz solto e abre quando apertado.
+    elementos: (p) => (!!p.estado?.fechada !== !!p.props?.nf ? [{ t: 'R', a: 'a', b: 'b', g: G_CONTATO }] : []),
     observar: (p, V, I) => ({ i: I[0] ?? 0, nivel: p.estado?.fechada ? 'on' : 'off' }),
   },
 
@@ -90,10 +97,12 @@ export const MODELOS = {
     nome: 'Ventoinha',
     pinos: ['a', 'b'],
     saida: true,
-    elementos: () => [{ t: 'R', a: 'a', b: 'b', g: 1 / 40 }],
+    elementos: (p) => [{ t: 'R', a: 'a', b: 'b', g: 1 / (40 * ((p.props?.vn ?? 5) / 5) ** 2) }],
     observar: (p, V, I) => {
       const v = V.a - V.b;
-      return { i: I[0], v, giro: v / 5, nivel: Math.abs(v) >= 2 ? 'on' : 'off' };
+      const vn = p.props?.vn ?? 5;
+      const liga = Math.abs(v) >= 0.4 * vn;
+      return { i: I[0], v, giro: v / vn, nivel: liga ? 'on' : 'off', sentido: liga ? (v > 0 ? 'horario' : 'anti') : null };
     },
   },
 
@@ -104,6 +113,36 @@ export const MODELOS = {
     // Buzzer ativo tem polaridade: invertido, não toca.
     elementos: () => [{ t: 'D', a: 'pos', k: 'neg', vf: 0.7, rd: 230 }],
     observar: (p, V, I) => ({ i: I[0] ?? 0, nivel: (I[0] ?? 0) >= 0.008 ? 'on' : 'off' }),
+  },
+
+  diodo: {
+    nome: 'Diodo',
+    pinos: ['a', 'k'],
+    elementos: () => [{ t: 'D', a: 'a', k: 'k', vf: 0.7, rd: 0.5 }],
+    observar: (p, V, I) => ({ i: I[0] ?? 0, nivel: (I[0] ?? 0) > 0.0005 ? 'on' : 'off' }),
+  },
+
+  // Relé: uma bobina (b1-b2) que, energizada, move o contato comum (com) do NF para o NA.
+  // Bobina e contatos não têm ligação elétrica entre si: é o isolamento galvânico.
+  rele: {
+    nome: 'Relé',
+    pinos: ['b1', 'b2', 'nf', 'com', 'na'],
+    saida: true,
+    indutivo: true,
+    elementos: (p) => [
+      { t: 'R', a: 'b1', b: 'b2', g: 1 / (70 * ((p.props?.vn ?? 5) / 5) ** 2) },
+      { t: 'R', a: 'com', b: p.estado?.ativo ? 'na' : 'nf', g: G_CONTATO },
+    ],
+    observar: (p, V, I) => ({
+      i: I[0], inom: (p.props?.vn ?? 5) / (70 * ((p.props?.vn ?? 5) / 5) ** 2),
+      nivel: p.estado?.oscila ? 'oscila' : p.estado?.ativo ? 'on' : 'off',
+    }),
+    // arma com 60% da corrente nominal e só solta abaixo de 25% (histerese, como no relé de verdade)
+    evoluir: (p, obs) => {
+      const r = Math.abs(obs.i) / obs.inom;
+      const ativo = p.estado?.ativo ? r >= 0.25 : r >= 0.6;
+      return ativo !== !!p.estado?.ativo ? { ativo } : null;
+    },
   },
 
   trilha: {
