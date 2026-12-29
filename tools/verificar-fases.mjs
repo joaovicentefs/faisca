@@ -8,7 +8,8 @@ import { CAPITULOS, FASES, LIBERA_PECA } from '../src/fases/index.js';
 import { MODELOS, pinosDe } from '../src/motor/modelos.js';
 import { simular, assentar } from '../src/motor/sim.js';
 import { definirPrograma, avaliar, circuitoDaFase, aplicarPassos, proximoPasso, virarPeca } from '../src/motor/validar.js';
-import { todosOsPinos, meiaExtensao } from '../src/pecas/geometria.js';
+import { todosOsPinos, meiaExtensao, pinoLocal } from '../src/pecas/geometria.js';
+import { CONCEITOS, ENSINA, tipoDaPeca, conceitoDaPeca, conceitosDaFase } from '../src/fases/conceitos.js';
 
 const NIVEIS = new Set(['on', 'fraco', 'off', 'horario', 'anti', 'oscila', 'pisca', 'vivo', 'a0', 'a90', 'a180', 'texto', 'numero', 'feliz', 'triste', 'coracao', 't1', 't2']);
 const erros = [];
@@ -350,6 +351,48 @@ for (const cap of CAPITULOS) {
   ok(assentar(ir).pecas.e.leituras.g4.d === 1, F, 'receptor infravermelho em repouso deveria dar 1');
   ir.pecas[1].estado.fechada = true;
   ok(assentar(ir).pecas.e.leituras.g4.d === 0, F, 'receptor infravermelho recebendo sinal deveria dar 0');
+}
+
+// Cartões de conceito ("Entender"): toda peça é explicada antes de (ou na fase em que) aparece, e nenhum cartão fica órfão.
+{
+  const ordem = new Map(FASES.map((f, i) => [f.id, i]));
+  const ensinadoEm = new Map();
+  for (const [faseId, ids] of Object.entries(ENSINA)) {
+    ok(ordem.has(faseId), 'conceitos', `ENSINA cita a fase "${faseId}", que não existe`);
+    for (const id of ids) {
+      ok(!!CONCEITOS[id], 'conceitos', `a fase ${faseId} ensina "${id}", que não está em CONCEITOS`);
+      ok(!ensinadoEm.has(id), 'conceitos', `"${id}" é ensinado em duas fases`);
+      ensinadoEm.set(id, faseId);
+    }
+    ok(ids.length <= 3, 'conceitos', `a fase ${faseId} abre com ${ids.length} cartões: no máximo 3`);
+  }
+  const frases = (t) => t.split(/(?<=[.!?])\s+/).filter(Boolean).length;
+  for (const [id, c] of Object.entries(CONCEITOS)) {
+    ok(ensinadoEm.has(id), 'conceitos', `o cartão "${id}" não aparece em nenhuma fase`);
+    ok(c.titulo && c.oque, 'conceitos', `"${id}" precisa de título e explicação`);
+    ok(frases(c.oque) <= 3 && c.oque.length <= 230, 'conceitos', `"${id}": explicação com ${frases(c.oque)} frases e ${c.oque.length} letras (máx. 3 e 230)`);
+    ok((c.notas ?? []).length <= 3, 'conceitos', `"${id}": no máximo 3 notas`);
+    for (const [rot, texto] of c.notas ?? []) ok(rot && texto && texto.length <= 170, 'conceitos', `"${id}": nota "${rot}" com ${texto?.length} letras (máx. 170)`);
+    if (c.peca) {
+      ok(!!MODELOS[c.peca.tipo], 'conceitos', `"${id}" desenha "${c.peca.tipo}", que não existe`);
+      const p = { tipo: c.peca.tipo, props: c.peca.props ?? {}, estado: {} };
+      for (const [pino, sigla, texto] of c.pinos ?? []) {
+        ok(pinosDe(p).includes(pino) && sigla && texto, 'conceitos', `"${id}": o pino "${pino}" não existe em ${c.peca.tipo}`);
+        try { pinoLocal(p, pino); } catch { ok(false, 'conceitos', `"${id}": pino "${pino}" sem posição`); }
+      }
+    } else {
+      ok(!c.pinos && !c.quadros && !c.tipos, 'conceitos', `"${id}" tem pinos, quadros ou tipos, mas não tem peça para desenhar`);
+    }
+  }
+  for (const f of FASES) {
+    for (const p of f.pecas) {
+      const c = conceitoDaPeca(p);
+      ok(!!c, f.id, `a peça "${tipoDaPeca(p)}" não tem cartão de conceito`);
+      if (c && ensinadoEm.has(c)) ok(ordem.get(ensinadoEm.get(c)) <= ordem.get(f.id), f.id, `usa "${tipoDaPeca(p)}", mas o cartão "${c}" só aparece em ${ensinadoEm.get(c)}`);
+    }
+    const { novos, pecas } = conceitosDaFase(f);
+    ok(novos.length + pecas.length >= 1, f.id, 'o botão Entender ficaria vazio nesta fase');
+  }
 }
 
 // Offline: tudo o que o jogo carrega precisa estar na lista do offline.json, senão ele não abre sem internet

@@ -44,6 +44,12 @@ O jogo funciona sem internet, inclusive no iPhone: nada é carregado de outros s
 - No iPhone, o som respeita a chave de silencioso.
 Com internet o app sempre busca a versão mais nova; sem internet usa a cópia guardada. A versão em uso aparece no rodapé da tela inicial.
 
+## Como o jogo ensina
+
+- **Entender** (de graça): cada peça ou ideia nova abre um cartão antes de montar, com o desenho, o nome de cada pino, o que ela faz e uma comparação do dia a dia. O botão Entender reabre os cartões da fase a qualquer hora, e todos ficam guardados em Cartões.
+- **Resposta** (custa uma estrela): mostra no tabuleiro o próximo fio. Depois dela, o botão vira **Fazer por mim**.
+- Os textos dos cartões ficam em `src/fases/conceitos.js`. `ENSINA`, no fim do arquivo, diz em que fase cada cartão aparece.
+
 ## Como o projeto está organizado
 
 ```
@@ -56,6 +62,7 @@ src/motor/                     simulação pura (roda igual no navegador e no No
   validar.js                   tabela de testes por cenário
 src/pecas/geometria.js         posição dos pinos de cada peça
 src/fases/cap01.js             as 15 fases, declarativas
+src/fases/conceitos.js         cartões do botão Entender
 src/ui/                        tabuleiro (toque, fios, zoom), desenho das peças, som, progresso
 tools/verificar-fases.mjs      verificação automática
 sw.js, manifest.webmanifest    PWA

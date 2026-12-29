@@ -7,6 +7,8 @@
   "css/app.css",
   "src/app.js",
   "src/fases/index.js",
+  "src/fases/conceitos.js",
+  "src/ui/conceito.js",
   "src/fases/cap01.js",
   "src/fases/cap02.js",
   "src/fases/cap03.js",

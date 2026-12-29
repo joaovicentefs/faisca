@@ -442,3 +442,34 @@ ol, ul { padding: 0; list-style: none; }
 .t-oled { font: 700 22px var(--f-mono); fill: #7fe9ff; }
 .p-mp3.tocando .cone { animation: pulso-som .25s ease-in-out infinite alternate; transform-box: fill-box; transform-origin: center; }
 @keyframes pulso-som { to { transform: scale(1.12); } }
+
+/* ---------- Entender: cartões de conceito ---------- */
+.dica-acoes { display: grid; gap: 6px; flex: none; }
+.dica-acoes .pilula { min-height: 38px; justify-content: flex-start; }
+.pilula.clara { background: transparent; color: var(--tinta); box-shadow: inset 0 0 0 2px var(--tinta); }
+.cartao-conceito h2 { margin-bottom: 10px; }
+.cartao-conceito .figuras { display: grid; gap: 8px; padding: 12px 10px 10px; border-radius: 18px; background: var(--tapete); color: var(--claro); }
+.cartao-conceito .figuras.n2 { grid-template-columns: 1fr 1fr; }
+.cartao-conceito figure { display: grid; justify-items: center; align-content: end; gap: 6px; min-width: 0; }
+.cartao-conceito figure { margin: 0; }
+.cartao-conceito figure svg { width: 100%; height: auto; max-height: 150px; overflow: visible; }
+.cartao-conceito .figuras.n2.empilha { grid-template-columns: 1fr; gap: 14px; }
+.cartao-conceito .figuras.n1 svg { max-height: 140px; }
+.cartao-conceito figcaption { font-size: 13.5px; font-weight: 600; line-height: 1.15; text-align: center; color: var(--faisca); }
+.cartao-conceito .oque { margin-top: 12px; font-size: 17px; line-height: 1.34; text-wrap: pretty; }
+.cartao-conceito .pinos { margin-top: 12px; display: grid; gap: 6px; }
+.cartao-conceito .pinos li { display: grid; grid-template-columns: auto 1fr; gap: 10px; align-items: baseline; font-size: 15.5px; line-height: 1.3; }
+.cartao-conceito .pinos b { min-width: 46px; padding: 2px 7px; border-radius: 7px; background: var(--tinta); color: var(--faisca); font-size: 12.5px; font-weight: 700; text-align: center; white-space: nowrap; }
+.cartao-conceito .notas { margin-top: 12px; display: grid; gap: 8px; }
+.cartao-conceito .notas div { padding: 10px 13px; border-radius: 14px; background: rgba(16, 36, 31, .08); }
+.cartao-conceito .notas dt { font: 700 11px var(--f-mono); letter-spacing: .08em; text-transform: uppercase; color: #a2620f; margin-bottom: 2px; }
+.cartao-conceito .notas dd { margin: 0; font-size: 15.5px; line-height: 1.34; }
+.cartao-conceito .notas, .cartao-conceito .pinos { padding: 0; list-style: none; }
+.fichas { margin-top: 14px; display: flex; flex-wrap: wrap; gap: 6px; }
+.fichas button { min-height: 38px; padding: 0 13px; border-radius: 999px; background: rgba(16, 36, 31, .09); color: var(--tinta); font-size: 14.5px; font-weight: 600; }
+.fichas button.atual { background: var(--tinta); color: var(--papel); }
+.colecao h3 { margin-top: 18px; font-size: 19px; font-weight: 700; display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.colecao h3 .mono { font-size: 11.5px; color: #a2620f; }
+.colecao .grupo { margin-top: 10px; font-size: 11px; font-weight: 700; color: #a2620f; }
+.colecao .grupo + .fichas { margin-top: 5px; }
+.colecao .vazio { margin-top: 6px; font-size: 15px; opacity: .75; }

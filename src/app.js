@@ -7,6 +7,8 @@ import { ehGpio, numPino, nomePino, textoCond, textoAcao, frase, gerarArduino } 
 import { meiaExtensao } from './pecas/geometria.js';
 import { criarTabuleiro } from './ui/tabuleiro.js';
 import { COR_LED, DEFS, corpoDaPeca } from './ui/desenho.js';
+import { CONCEITOS, ENSINA, conceitosDaFase, conceitoDaPeca } from './fases/conceitos.js';
+import { htmlConceito, ativarConceitos, capDoConceito } from './ui/conceito.js';
 import { som, destravar, definirSom, somLigado } from './ui/som.js';
 import { carregarProgresso, salvarProgresso } from './ui/estado.js';
 
@@ -21,6 +23,7 @@ const ICONE = {
   som: '<path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/>',
   mudo: '<path d="M4 9v6h4l5 4V5L8 9z"/><path d="M17 9.5l5 5M22 9.5l-5 5"/>',
   centro: '<circle cx="12" cy="12" r="3"/><path d="M12 3v4M12 17v4M3 12h4M17 12h4"/>',
+  livro: '<path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H12v16H6.5A2.5 2.5 0 0 0 4 21.5z"/><path d="M20 5.5A2.5 2.5 0 0 0 17.5 3H12v16h5.5a2.5 2.5 0 0 1 2.5 2.5z"/>',
   ideia: '<path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.3 1 2.1h5c0-.8.4-1.6 1-2.1A6 6 0 0 0 12 3z"/>',
   cadeado: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
 };
@@ -127,7 +130,8 @@ function desenharInicio() {
   $('#bancada-sub').textContent = bancadaOk
     ? `${Object.keys(LIBERA_PECA).filter(pecaLiberada).length} de ${Object.keys(LIBERA_PECA).length} peças liberadas para montar o que quiser`
     : 'Libera ao concluir a fase 2';
-  $('#cartoes-sub').textContent = `${cartoes.filter((k) => prog.cartoes.includes(k.id)).length} de ${cartoes.length} · bancada real, lógica e história`;
+  { const ids = Object.values(ENSINA).flat(); const n = cartoes.filter((k) => prog.cartoes.includes(k.id)).length + ids.filter((c) => prog.teste || prog.conceitos.includes(c)).length;
+    $('#cartoes-sub').textContent = `${n} de ${cartoes.length + ids.length} · peças, ideias, bancada real e história`; }
   document.querySelector('.em-obra').hidden = ROTEIRO.length === 0;
   $('#roteiro').innerHTML = ROTEIRO.map((r) => `<li><span class="mono">CAP. ${r.n}</span>${esc(r.titulo)}</li>`).join('');
   $('#chk-teste').checked = !!prog.teste;
@@ -159,7 +163,7 @@ function abrirFase(id) {
   $('#dica-texto').textContent = f.dica[0];
   $('#btn-dica').hidden = f.dica.length < 2;
   $('#btn-dica').disabled = false;
-  $('#btn-dica').innerHTML = icone('ideia') + '<span>Dica</span>';
+  $('#btn-dica').innerHTML = icone('ideia') + '<span>Resposta</span>';
   $('#btn-limpar').hidden = true;
   $('#rodape-fase').hidden = false;
   $('#rodape-bancada').hidden = true;
@@ -167,6 +171,9 @@ function abrirFase(id) {
   esconderAviso();
   tab.destacarFoco(false);
   tab.carregar(circuitoDaFase(f), { foco: f.foco ?? [], viraveis: f.viraveis ?? [], mostrarPico: picoVale(f) });
+  // conceito novo: o cartão aparece antes de montar, uma vez só. Depois fica no botão Entender.
+  const novos = (ENSINA[f.id] ?? []).filter((c) => !prog.conceitos.includes(c));
+  if (novos.length) mostrarConceitos(ENSINA[f.id], 0, { estreia: true });
 }
 
 function nomePeca(p) { return p.rotulo ?? MODELOS[p.tipo].nome; }
@@ -371,7 +378,7 @@ function vencer() {
   const fios = circ.fios.filter((f) => !f.fixo).length;
   const criterios = [
     { ok: true, texto: 'Todos os testes confirmados' },
-    { ok: !usouDica, texto: 'Sem abrir a dica extra' },
+    { ok: !usouDica, texto: 'Sem pedir a resposta' },
     { ok: fios <= fase.par, texto: fase.par === 0 ? 'Sem fios a mais' : `Até ${fase.par} ${fase.par === 1 ? 'fio' : 'fios'} (você usou ${fios})` },
   ];
   const n = criterios.filter((c) => c.ok).length;
@@ -553,6 +560,37 @@ function abrirModal(html, acoes = {}) {
 }
 function fecharModal() { $('#modal').hidden = true; acoesModal = {}; }
 
+// ---------- conceitos (botão Entender) ----------
+// Explicar não custa estrela: só "Resposta" e "Fazer por mim" custam.
+function mostrarConceitos(lista, i, op = {}) {
+  const id = lista[i];
+  if (!prog.conceitos.includes(id)) { prog.conceitos.push(id); salvar(); }
+  const ultimo = i >= lista.length - 1;
+  const fim = op.aoFim ?? fecharModal;
+  if (!op.quieto) som.cartao();
+  abrirModal(`${htmlConceito(id)}
+    ${lista.length > 1 ? `<nav class="fichas" aria-label="Cartões desta fase">${lista.map((c, k) =>
+      `<button data-acao="ir-${k}" class="${k === i ? 'atual' : ''}"${k === i ? ' aria-current="true"' : ''}>${esc(CONCEITOS[c].titulo)}</button>`).join('')}</nav>` : ''}
+    <div class="acoes"><button class="primario" data-acao="seguir">${!ultimo ? 'Próximo' : op.estreia ? 'Entendi, vamos montar' : 'Fechar'}</button></div>`, {
+    seguir: () => (ultimo ? fim() : mostrarConceitos(lista, i + 1, op)),
+    ...Object.fromEntries(lista.map((c, k) => [`ir-${k}`, () => mostrarConceitos(lista, k, op)])),
+  });
+  ativarConceitos($('#modal-corpo'));
+  $('#modal').scrollTop = 0;
+}
+
+function abrirEntender() {
+  let lista;
+  if (modo === 'fase' && fase) {
+    const { novos, pecas } = conceitosDaFase(fase);
+    lista = [...novos, ...pecas];
+  } else {
+    lista = [...new Set(tab.circuito().pecas.map(conceitoDaPeca).filter(Boolean))];
+  }
+  if (!lista.length) { mostrarAviso('Traga uma peça para a mesa e toque em Entender para ver o cartão dela.'); return; }
+  mostrarConceitos(lista, 0);
+}
+
 function htmlCartao(k) {
   return `<article class="cartao-info t-${k.tipo}">
     <p class="sobre mono">CAP. ${k.cap} · ${{ bancada: 'BANCADA REAL', logica: 'LÓGICA', historia: 'HISTÓRIA' }[k.tipo]}</p>
@@ -573,14 +611,24 @@ function mostrarCartoes(lista, i, aoFim) {
 
 function abrirColecao() {
   const cartoes = todosCartoes();
+  const ids = Object.values(ENSINA).flat();
+  const tem = (id) => prog.teste || prog.conceitos.includes(id);
+  const vistos = ids.filter(tem);
   abrirModal(`<div class="colecao">
     <p class="sobre mono">CARTÕES</p><h2>O que você já destravou</h2>
+    <h3>Entender <span class="mono">${vistos.length} de ${ids.length}</span></h3>
+    ${vistos.length ? CAPITULOS.map((c) => {
+      const doCap = vistos.filter((id) => capDoConceito(id) === c.n);
+      return doCap.length ? `<p class="grupo mono">CAP. ${c.n}</p><nav class="fichas">${doCap.map((id) => `<button data-acao="ver-${id}">${esc(CONCEITOS[id].titulo)}</button>`).join('')}</nav>` : '';
+    }).join('') : '<p class="vazio">Cada peça ou ideia nova deixa um cartão aqui, na fase em que aparece.</p>'}
+    <h3>Capítulos <span class="mono">${cartoes.filter((k) => prog.cartoes.includes(k.id)).length} de ${cartoes.length}</span></h3>
     <ul class="lista-cartoes">${cartoes.map((k, i) => prog.cartoes.includes(k.id)
       ? `<li><button data-acao="abrir-${i}"><span class="mono">CAP. ${k.cap}</span><b>${esc(k.titulo)}</b></button></li>`
       : `<li class="trancado">${icone('cadeado')}<span>Conclua o capítulo ${k.cap} para abrir</span></li>`).join('')}</ul>
     <div class="acoes"><button class="secundario" data-acao="fechar">Fechar</button></div></div>`, {
     fechar: fecharModal,
     ...Object.fromEntries(cartoes.map((k, i) => [`abrir-${i}`, () => mostrarCartoes([k], 0, abrirColecao)])),
+    ...Object.fromEntries(vistos.map((id) => [`ver-${id}`, () => mostrarConceitos([id], 0, { aoFim: abrirColecao })])),
   });
 }
 
@@ -688,6 +736,7 @@ document.addEventListener('click', (e) => {
     case 'btn-testar': som.toque(); testar(); return;
     case 'btn-limpar': tab.limpar(); return;
     case 'btn-apagar-fio': tab.apagarFioSelecionado(); return;
+    case 'btn-entender': abrirEntender(); return;
     case 'btn-dica':
       if (!fase?.dica[1] || venceu || rodando) return;
       som.toque();
