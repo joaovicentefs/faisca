@@ -8,6 +8,7 @@ import { meiaExtensao } from './pecas/geometria.js';
 import { criarTabuleiro } from './ui/tabuleiro.js';
 import { COR_LED, DEFS, corpoDaPeca } from './ui/desenho.js';
 import { CONCEITOS, ENSINA, conceitosDaFase, conceitoDaPeca } from './fases/conceitos.js';
+import { REVISAO } from './fases/revisao.js';
 import { htmlConceito, ativarConceitos, capDoConceito } from './ui/conceito.js';
 import { som, destravar, definirSom, somLigado } from './ui/som.js';
 import { carregarProgresso, salvarProgresso } from './ui/estado.js';
@@ -114,7 +115,9 @@ function desenharInicio() {
   $('#capitulos').innerHTML = CAPITULOS.map((c) => {
     const lista = FASES.filter((f) => f.cap === c.n);
     return `<section class="cap">
-      <header><span class="cap-n mono">CAP. ${c.n}</span><h2>${esc(c.titulo)}</h2></header>
+      <header><span class="cap-n mono">CAP. ${c.n}</span><h2>${esc(c.titulo)}</h2>
+        ${REVISAO[c.n] && (prog.teste || lista.every((f) => feita(f.id))) ? `<button class="btn-revisao${prog.revisao[c.n] === REVISAO[c.n].length ? ' completa' : ''}" data-revisao="${c.n}">
+          ${icone('ideia')}<span>Revisão${prog.revisao[c.n] !== undefined ? ` · ${prog.revisao[c.n]} de ${REVISAO[c.n].length}` : ''}</span></button>` : ''}</header>
       <ol class="fases">${lista.map((f) => {
         const i = FASES.indexOf(f);
         const st = feita(f.id) ? 'feita' : liberada(i) ? 'aberta' : 'trancada';
@@ -171,6 +174,11 @@ function abrirFase(id) {
   esconderAviso();
   tab.destacarFoco(false);
   tab.carregar(circuitoDaFase(f), { foco: f.foco ?? [], viraveis: f.viraveis ?? [], mostrarPico: picoVale(f) });
+  // primeira fase, primeira vez: um dedo mostra o gesto de puxar o fio de um pino ao outro
+  if (f.id === FASES[0].id && !feita(f.id)) {
+    const ps = proximoPasso(f, tab.circuito());
+    if (ps?.tipo === 'ligar') tab.demonstrar(ps.de, ps.para);
+  }
   // conceito novo: o cartão aparece antes de montar, uma vez só. Depois fica no botão Entender.
   const novos = (ENSINA[f.id] ?? []).filter((c) => !prog.conceitos.includes(c));
   if (novos.length) mostrarConceitos(ENSINA[f.id], 0, { estreia: true });
@@ -397,6 +405,8 @@ function vencer() {
   const cartoesCap = cap.cartoes.map((k) => ({ ...k, cap: cap.n }));
   abrirModal(`
     <div class="vitoria">
+      <div class="faiscas" aria-hidden="true">${Array.from({ length: 16 }, (_, k) =>
+        `<i style="--a:${Math.round(k * 22.5 + (k % 2) * 9)}deg;--d:${70 + (k * 37) % 60}px;--t:${(0.5 + (k % 4) * 0.07).toFixed(2)}s;--c:${['#ffcf3f', '#ff6b4a', '#4fb6ff', '#3ddc84'][k % 4]}"></i>`).join('')}</div>
       ${estrelas(n, 'grande')}
       <p class="sobre mono">FASE ${fase.n} · ${esc(fase.conceito.toUpperCase())}</p>
       <h2>Circuito funcionando</h2>
@@ -415,7 +425,7 @@ function vencer() {
     proxima: () => { fecharModal(); abrirFase(seguinte.id); },
     repetir: () => { fecharModal(); abrirFase(fase.id); },
     mapa: () => { fecharModal(); mostrarTela('inicio'); },
-    cartoes: () => mostrarCartoes(cartoesCap, 0, () => { fecharModal(); mostrarTela('inicio'); }),
+    cartoes: () => mostrarCartoes(cartoesCap, 0, () => (REVISAO[cap.n] ? abrirRevisao(cap.n) : (fecharModal(), mostrarTela('inicio')))),
   });
 }
 
@@ -560,6 +570,55 @@ function abrirModal(html, acoes = {}) {
 }
 function fecharModal() { $('#modal').hidden = true; acoesModal = {}; }
 
+// ---------- revisão do capítulo ----------
+// Cinco perguntas de múltipla escolha. Errar não tira nada: mostra a certa, explica e segue.
+function abrirRevisao(n, i = 0, acertos = 0) {
+  const perguntas = REVISAO[n];
+  const sair = () => { fecharModal(); mostrarTela('inicio'); };
+  if (i >= perguntas.length) {
+    prog.revisao[n] = Math.max(acertos, prog.revisao[n] ?? 0);
+    salvar();
+    const tudo = acertos === perguntas.length;
+    if (tudo) som.vitoria(); else som.cartao();
+    abrirModal(`<div class="revisao fim">
+      <p class="sobre mono">REVISÃO · CAP. ${n}</p>
+      <h2>${acertos} de ${perguntas.length}</h2>
+      <p class="aprendeu">${tudo ? 'Tudo certo. Este capítulo está na cabeça.' : acertos >= perguntas.length - 2 ? 'Quase tudo. Vale refazer para fechar as que escaparam.' : 'Reveja os cartões do capítulo em Cartões e tente de novo.'}</p>
+      <div class="acoes">${tudo ? '' : '<button class="primario" data-acao="refazer">Refazer a revisão</button>'}
+        <button class="${tudo ? 'primario' : 'secundario'}" data-acao="sair">Voltar ao mapa</button></div></div>`, {
+      refazer: () => abrirRevisao(n), sair });
+    return;
+  }
+  const q = perguntas[i];
+  // embaralha as opções; a certa é sempre a primeira da lista original
+  const ordem = q.o.map((_, k) => k).sort(() => Math.random() - 0.5);
+  abrirModal(`<div class="revisao">
+    <p class="sobre mono">REVISÃO · CAP. ${n} · ${i + 1} DE ${perguntas.length}</p>
+    <h2>${esc(q.p)}</h2>
+    <div class="opcoes">${ordem.map((k) => `<button data-acao="op-${k}">${esc(q.o[k])}</button>`).join('')}</div>
+    <p class="explica" hidden></p>
+    <div class="acoes"><button class="primario" data-acao="seguir" hidden>${i + 1 < perguntas.length ? 'Próxima' : 'Ver o resultado'}</button>
+      <button class="secundario" data-acao="sair">Sair</button></div></div>`, {
+    sair,
+    ...Object.fromEntries(q.o.map((_, k) => [`op-${k}`, () => {
+      const corpo = $('#modal-corpo');
+      if (corpo.querySelector('.opcoes.respondida')) return;
+      const certa = k === 0;
+      corpo.querySelector('.opcoes').classList.add('respondida');
+      corpo.querySelector("[data-acao='op-0']").classList.add('certa');
+      if (!certa) corpo.querySelector(`[data-acao='op-${k}']`).classList.add('errada');
+      const ex = corpo.querySelector('.explica');
+      ex.textContent = (certa ? 'Isso. ' : 'Ainda não. ') + q.e;
+      ex.hidden = false;
+      const seguir = corpo.querySelector("[data-acao='seguir']");
+      seguir.hidden = false;
+      seguir.focus({ preventScroll: true });
+      if (certa) som.certo(); else som.erro();
+      acoesModal.seguir = () => abrirRevisao(n, i + 1, acertos + (certa ? 1 : 0));
+    }])),
+  });
+}
+
 // ---------- conceitos (botão Entender) ----------
 // Explicar não custa estrela: só "Resposta" e "Fazer por mim" custam.
 function mostrarConceitos(lista, i, op = {}) {
@@ -699,6 +758,8 @@ document.addEventListener('click', (e) => {
   const b = e.target.closest('button, [data-fase]');
   if (!b) return;
 
+  if (b.dataset.revisao) { som.toque(); abrirRevisao(Number(b.dataset.revisao)); return; }
+
   if (b.classList.contains('btn-som')) {
     prog.som = !somLigado();
     definirSom(prog.som);
@@ -732,6 +793,13 @@ document.addEventListener('click', (e) => {
     case 'btn-desfazer': tab.desfazer(); return;
     case 'btn-refazer': tab.refazer(); return;
     case 'btn-centro': som.toque(); tab.enquadrar(); return;
+    case 'btn-medir': {
+      const ligado = tab.medir(!tab.medir());
+      som.toque();
+      b.classList.toggle('on', ligado);
+      b.setAttribute('aria-pressed', String(ligado));
+      return;
+    }
     case 'btn-programa': { const esp = tab.circuito().pecas.find((p) => p.tipo === 'esp32'); if (esp) { som.toque(); abrirPrograma(esp.id); } return; }
     case 'btn-testar': som.toque(); testar(); return;
     case 'btn-limpar': tab.limpar(); return;

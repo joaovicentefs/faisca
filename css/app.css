@@ -473,3 +473,42 @@ ol, ul { padding: 0; list-style: none; }
 .colecao .grupo { margin-top: 10px; font-size: 11px; font-weight: 700; color: #a2620f; }
 .colecao .grupo + .fichas { margin-top: 5px; }
 .colecao .vazio { margin-top: 6px; font-size: 15px; opacity: .75; }
+
+/* ---------- multímetro ---------- */
+.flutuante.medir { right: calc(var(--sr) + 62px); width: auto; padding: 0 13px 0 10px; display: flex; align-items: center; gap: 6px; font: 600 15px var(--f-texto); }
+.flutuante.medir.on { background: var(--faisca); color: var(--tinta); }
+.c-medidas { pointer-events: none; }
+.medida rect { fill: rgba(5, 26, 23, .9); stroke: rgba(255, 255, 255, .22); stroke-width: 1; }
+.medida text { text-anchor: middle; font: 700 11px var(--f-mono); fill: var(--faisca); }
+.medida .mi { fill: #9fe3ff; }
+.medida.curto .mi { fill: #ff8a7a; }
+@media (orientation: landscape) and (max-height: 520px) { .flutuante.medir { left: calc(var(--sl) + 62px); right: auto; } }
+
+/* ---------- primeiro gesto: o dedo que mostra o caminho do fio ---------- */
+.dedo { pointer-events: none; }
+.dedo .halo { fill: rgba(255, 207, 63, .28); stroke: var(--faisca); stroke-width: 2.5; }
+.dedo .miolo { fill: #fff; }
+
+/* ---------- vitória: faíscas ---------- */
+.vitoria { position: relative; }
+.faiscas { position: absolute; left: 68px; top: 22px; width: 0; height: 0; pointer-events: none; }
+.faiscas i { position: absolute; left: -3px; top: -3px; width: 7px; height: 7px; border-radius: 2px; background: var(--c); opacity: 0;
+  animation: faisca var(--t) cubic-bezier(.15, .7, .3, 1) .55s both; }
+@keyframes faisca {
+  0% { opacity: 1; transform: rotate(var(--a)) translateX(8px) scale(1.2); }
+  100% { opacity: 0; transform: rotate(var(--a)) translateX(var(--d)) scale(.3); }
+}
+
+/* ---------- revisão ---------- */
+.btn-revisao { justify-self: start; margin-top: 8px; min-height: 38px; padding: 0 14px 0 10px; border-radius: 999px; display: inline-flex; align-items: center; gap: 6px;
+  background: rgba(16, 36, 31, .1); color: var(--tinta); font: 600 15px var(--f-texto); }
+.btn-revisao .ic { width: 18px; height: 18px; }
+.btn-revisao.completa { background: var(--faisca); color: var(--tinta); }
+.revisao h2 { font-size: 23px; line-height: 1.16; text-wrap: balance; }
+.revisao.fim h2 { font-size: 46px; }
+.revisao .opcoes { margin-top: 14px; display: grid; gap: 8px; }
+.revisao .opcoes button { min-height: 52px; padding: 10px 16px; border-radius: 16px; text-align: left; background: rgba(16, 36, 31, .09); color: var(--tinta); font: 600 17px/1.22 var(--f-texto); box-shadow: inset 0 0 0 2px transparent; }
+.revisao .opcoes.respondida button { opacity: .5; }
+.revisao .opcoes button.certa { opacity: 1; background: #d5f3df; box-shadow: inset 0 0 0 2px #1f9d55; }
+.revisao .opcoes button.errada { opacity: 1; background: #fbdcd6; box-shadow: inset 0 0 0 2px #d6452f; }
+.revisao .explica { margin-top: 12px; font-size: 16.5px; line-height: 1.32; text-wrap: pretty; }

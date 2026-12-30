@@ -9,6 +9,7 @@ import { MODELOS, pinosDe } from '../src/motor/modelos.js';
 import { simular, assentar } from '../src/motor/sim.js';
 import { definirPrograma, avaliar, circuitoDaFase, aplicarPassos, proximoPasso, virarPeca } from '../src/motor/validar.js';
 import { todosOsPinos, meiaExtensao, pinoLocal } from '../src/pecas/geometria.js';
+import { REVISAO } from '../src/fases/revisao.js';
 import { CONCEITOS, ENSINA, tipoDaPeca, conceitoDaPeca, conceitosDaFase } from '../src/fases/conceitos.js';
 
 const NIVEIS = new Set(['on', 'fraco', 'off', 'horario', 'anti', 'oscila', 'pisca', 'vivo', 'a0', 'a90', 'a180', 'texto', 'numero', 'feliz', 'triste', 'coracao', 't1', 't2']);
@@ -392,6 +393,17 @@ for (const cap of CAPITULOS) {
     }
     const { novos, pecas } = conceitosDaFase(f);
     ok(novos.length + pecas.length >= 1, f.id, 'o botão Entender ficaria vazio nesta fase');
+  }
+}
+
+// Revisão: todo capítulo tem perguntas, com três opções diferentes e a explicação da certa.
+for (const c of CAPITULOS) {
+  const qs = REVISAO[c.n] ?? [];
+  ok(qs.length >= 5, 'revisão', `o capítulo ${c.n} tem ${qs.length} perguntas (mínimo 5)`);
+  for (const q of qs) {
+    ok(q.p?.endsWith('?') && q.p.length <= 90, 'revisão', `cap. ${c.n}: pergunta sem "?" ou longa demais: ${q.p}`);
+    ok(q.o?.length === 3 && new Set(q.o).size === 3 && q.o.every((o) => o && o.length <= 60), 'revisão', `cap. ${c.n}: "${q.p}" precisa de 3 opções diferentes, de até 60 letras`);
+    ok(q.e && q.e.length <= 110, 'revisão', `cap. ${c.n}: "${q.p}" sem explicação ou com explicação longa (${q.e?.length})`);
   }
 }
 

@@ -20,7 +20,7 @@ export function criarTabuleiro(svg, cb = {}) {
   svg.innerHTML = `
     <g class="mundo">
       <rect class="tapete" x="-4000" y="-4000" width="8000" height="8000" fill="url(#grade)"/>
-      <g class="c-pecas"></g><g class="c-fios"></g><path class="fantasma" d=""/><path class="elastico" d=""/><g class="c-pinos"></g><g class="c-fx"></g>
+      <g class="c-pecas"></g><g class="c-fios"></g><path class="fantasma" d=""/><path class="elastico" d=""/><g class="c-pinos"></g><g class="c-medidas"></g><g class="c-fx"></g>
     </g>
     <g class="hud"></g>`;
   const mundo = svg.querySelector('.mundo');
@@ -28,6 +28,8 @@ export function criarTabuleiro(svg, cb = {}) {
   const cFios = svg.querySelector('.c-fios');
   const cPinos = svg.querySelector('.c-pinos');
   const cFx = svg.querySelector('.c-fx');
+  const cMedidas = svg.querySelector('.c-medidas');
+  let medindo = false;   // multímetro ligado: cada fio mostra a tensão dele e a corrente que passa
   const elastico = svg.querySelector('.elastico');
   const fantasma = svg.querySelector('.fantasma');
   const hud = svg.querySelector('.hud');
@@ -204,6 +206,28 @@ export function criarTabuleiro(svg, cb = {}) {
       const el = elPeca.get(p.id);
       if (el) atualizarPeca(el, p, res.pecas[p.id]);
     }
+    medidas();
+  }
+
+  // Multímetro: uma etiqueta no meio de cada fio, com os volts (em relação ao GND) e os miliampères.
+  function medidas() {
+    const res = st.res;
+    if (!medindo || !res) { if (cMedidas.firstChild) cMedidas.replaceChildren(); return; }
+    const num = (n, d) => n.toFixed(d).replace('.', ',');
+    let h = '';
+    for (const f of st.circ.fios) {
+      const e = elFio.get(f.id);
+      const L = e?.cor.getTotalLength?.() ?? 0;
+      if (!L) continue;
+      const m = e.cor.getPointAtLength(L / 2);
+      const info = res.fios[f.id] ?? { i: 0 };
+      const v = Math.max(0, ((res.v[f.de] ?? 0) + (res.v[f.para] ?? 0)) / 2);
+      const ma = Math.abs(info.i) * 1000;
+      const tv = !res.vivo[f.de] ? '— V' : `${num(v, v < 9.95 ? 1 : 0)} V`;
+      const ti = info.curto ? 'curto!' : ma < 0.05 ? '0 mA' : ma < 9.95 ? `${num(ma, 1)} mA` : ma < 1000 ? `${Math.round(ma)} mA` : `${num(ma / 1000, 1)} A`;
+      h += `<g class="medida${info.curto ? ' curto' : ''}" transform="translate(${m.x.toFixed(1)} ${m.y.toFixed(1)})"><rect x="-27" y="-16" width="54" height="32" rx="9"/><text class="mv" y="-2">${tv}</text><text class="mi" y="11">${ti}</text></g>`;
+    }
+    cMedidas.innerHTML = h;
   }
 
   // ---------- simulação ----------
@@ -563,6 +587,7 @@ export function criarTabuleiro(svg, cb = {}) {
 
   svg.addEventListener('pointerdown', (e) => {
     if (e.button > 0) return;
+    cFx.querySelector('.dedo')?.remove();   // a demonstração do gesto some no primeiro toque
     // Dedo fantasma: se o navegador nunca avisou que um toque anterior acabou, ele ficaria contando
     // como segundo dedo e todo toque novo viraria "pinça". Um toque primário novo zera a contagem.
     if (e.isPrimary && ponteiros.size) abortarTudo();
@@ -771,6 +796,7 @@ export function criarTabuleiro(svg, cb = {}) {
   // ---------- API ----------
   return {
     carregar(circ, { livre = false, foco = [], viraveis = [], mostrarPico = false } = {}) {
+      cFx.querySelector('.dedo')?.remove();
       st.viraveis = new Set(viraveis);
       st.passo = null;
       st.pausado = false;
@@ -829,6 +855,17 @@ export function criarTabuleiro(svg, cb = {}) {
     apagarFioSelecionado() { if (st.selFio) removerFio(st.selFio); },
     destacarFoco(forte) { svg.classList.toggle('dica-extra', forte); },
     mostrarPasso(passo) { st.passo = passo ?? null; marcarPinos(); },
+    // Multímetro: liga, desliga ou só consulta (sem argumento).
+    medir(ligado) { if (ligado !== undefined) { medindo = !!ligado; medidas(); } return medindo; },
+    // Primeira fase: um "dedo" percorre o caminho do fio, de um pino ao outro, até o jogador tocar na mesa.
+    demonstrar(de, para) {
+      const a = pino(de), b = pino(para);
+      cFx.querySelector('.dedo')?.remove();
+      if (!a || !b) return;
+      cFx.insertAdjacentHTML('beforeend', `<g class="dedo"><circle class="halo" r="17"/><circle class="miolo" r="7"/>
+        <animateMotion dur="2.4s" repeatCount="indefinite" calcMode="linear" keyPoints="0;0;1;1" keyTimes="0;0.18;0.78;1" path="${caminho(a, b).d}"/>
+        <animate attributeName="opacity" dur="2.4s" repeatCount="indefinite" values="0;1;1;0" keyTimes="0;0.1;0.8;1"/></g>`);
+    },
     // Grava o programa de um ESP32 (vindo do painel de regras ou da dica) e simula de novo.
     programar(id, regras) {
       registrar();

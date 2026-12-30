@@ -73,6 +73,12 @@ export const CONCEITOS = {
     oque: 'Mais ohms, menos corrente. Resistor pequeno demais deixa passar corrente de sobra e o LED queima. Grande demais, o LED mal acende.',
     notas: [REGRA('Para um LED comum em 5 V, use entre 220 Ω e 330 Ω.')],
   },
+  medir: {
+    titulo: 'Medir: volts e miliampères',
+    oque: 'Tensão, em volts (V), é a força com que a fonte empurra. Corrente, em miliampères (mA), é o quanto passa de verdade. Toque em Medir e cada fio mostra os dois números.',
+    notas: [COMO('Um cano de água: os volts são a pressão, os miliampères são a água correndo.'),
+            N('Repare', 'Fio ligado ao + marca perto de 5 V. Fio ligado ao GND marca 0 V. A cada peça no caminho, a tensão cai um pouco.')],
+  },
   serie: {
     titulo: 'Em série',
     oque: 'Em série, as peças ficam em fila no mesmo caminho. A mesma corrente passa por todas, e elas repartem a tensão da fonte entre si.',
@@ -398,7 +404,7 @@ export const CONCEITOS = {
 
 // Em que fase cada cartão aparece pela primeira vez, antes de montar.
 export const ENSINA = {
-  'c1-01': ['circuito', 'lampada'], 'c1-03': ['chave'], 'c1-04': ['botao', 'motor'], 'c1-05': ['curto'], 'c1-06': ['resistor', 'led'], 'c1-08': ['ohms'],
+  'c1-01': ['circuito', 'lampada'], 'c1-03': ['chave'], 'c1-04': ['botao', 'motor'], 'c1-05': ['curto'], 'c1-06': ['resistor', 'led'], 'c1-08': ['ohms', 'medir'],
   'c1-09': ['serie'], 'c1-10': ['paralelo'], 'c1-e': ['logica'], 'c1-13': ['comutadora'], 'c1-15': ['trilha', 'buzzer'],
   'c2-01': ['rele'], 'c2-02': ['contatos'], 'c2-04': ['duasfontes'], 'c2-08': ['diodo', 'pico'], 'c2-10': ['selo'], 'c2-11': ['botaonf'],
   'c3-01': ['trilhas'], 'c3-03': ['npn'], 'c3-04': ['base'], 'c3-05': ['gndcomum'], 'c3-08': ['mosfet'], 'c3-09': ['pulldown'], 'c3-13': ['pullup'],

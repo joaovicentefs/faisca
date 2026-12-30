@@ -82,10 +82,13 @@ export function vibrar(ms) {
   try { navigator.vibrate?.(ms); } catch { /* iOS não vibra pela web */ }
 }
 
+// Vibração curta nos aparelhos que têm (Android). No iPhone o navegador não oferece: só não acontece nada.
+const vibra = (padrao) => { try { navigator.vibrate?.(padrao); } catch { /* sem vibração */ } };
+
 export const som = {
   toque: () => tom({ f: 620, t: 0.05, tipo: 'triangle', g: 0.12 }),
   pegar: () => { tom({ f: 380, f2: 470, t: 0.06, tipo: 'triangle', g: 0.14 }); vibrar(6); },
-  encaixe: () => {
+  encaixe: () => { vibra(12);
     ruido({ t: 0.03, g: 0.18, f: 3500, filtro: 'highpass' });
     tom({ f: 520, t: 0.07, tipo: 'triangle', g: 0.2 });
     tom({ f: 780, t: 0.12, tipo: 'triangle', g: 0.2, atraso: 0.055 });
@@ -99,12 +102,12 @@ export const som = {
     vibrar(10);
   },
   acende: () => { tom({ f: 880, t: 0.22, g: 0.1 }); tom({ f: 1320, t: 0.3, g: 0.07, atraso: 0.03 }); },
-  queima: () => {
+  queima: () => { vibra([60, 40, 60]);
     ruido({ t: 0.45, g: 0.32, f: 3800, f2: 260 });
     tom({ f: 320, f2: 55, t: 0.4, tipo: 'sawtooth', g: 0.12 });
     vibrar([30, 40, 60]);
   },
-  curto: () => {
+  curto: () => { vibra([40, 30, 40]);
     for (let i = 0; i < 3; i++) tom({ f: 95, t: 0.07, tipo: 'sawtooth', g: 0.22, atraso: i * 0.09 });
     ruido({ t: 0.12, g: 0.25, f: 5000, f2: 900, atraso: 0.27 });
     vibrar([40, 30, 40, 30, 80]);
@@ -122,7 +125,7 @@ export const som = {
   travado: () => tom({ f: 1500, t: 0.035, tipo: 'square', g: 0.05 }),
   certo: () => { tom({ f: 990, t: 0.07, g: 0.14 }); tom({ f: 1480, t: 0.12, g: 0.12, atraso: 0.06 }); },
   erro: () => { tom({ f: 220, t: 0.12, tipo: 'square', g: 0.07 }); tom({ f: 175, t: 0.18, tipo: 'square', g: 0.07, atraso: 0.11 }); vibrar(40); },
-  vitoria: () => {
+  vitoria: () => { vibra([20, 50, 20, 50, 70]);
     [523, 659, 784, 1047].forEach((f, i) => tom({ f, t: 0.22, tipo: 'triangle', g: 0.2, atraso: i * 0.1 }));
     tom({ f: 1568, t: 0.5, g: 0.1, atraso: 0.42 });
     vibrar([20, 40, 20, 40, 60]);

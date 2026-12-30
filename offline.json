@@ -8,6 +8,7 @@
   "src/app.js",
   "src/fases/index.js",
   "src/fases/conceitos.js",
+  "src/fases/revisao.js",
   "src/ui/conceito.js",
   "src/fases/cap01.js",
   "src/fases/cap02.js",
