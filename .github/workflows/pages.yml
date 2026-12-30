@@ -56,3 +56,10 @@ jobs:
           path: _site
       - id: deploy
         uses: actions/deploy-pages@v4
+        continue-on-error: true
+      # Às vezes o GitHub não acha o pacote recém-enviado na primeira tentativa: espera e tenta de novo.
+      - if: steps.deploy.outcome == 'failure'
+        run: sleep 30
+      - id: deploy2
+        if: steps.deploy.outcome == 'failure'
+        uses: actions/deploy-pages@v4
