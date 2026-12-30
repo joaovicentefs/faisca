@@ -43,6 +43,12 @@ const FORMA_PORTA = {
 };
 export const NOME_PORTA = { e: 'E', ou: 'OU', nand: 'NÃO-E', nor: 'NÃO-OU', xor: 'XOR' };
 
+// Os sete traços do display, centrados em (0, 0). Cada um tem a classe do seu segmento (seg-a ... seg-g).
+const SETE_SEG = [
+  ['a', -15, -40, 30, 8], ['g', -15, -4, 30, 8], ['d', -15, 32, 30, 8],
+  ['f', -24, -33, 8, 30], ['b', 16, -33, 8, 30], ['e', -24, 3, 8, 30], ['c', 16, 3, 8, 30],
+].map(([n, x, y, w, h]) => `<rect class="seg seg-${n}" x="${x}" y="${y}" width="${w}" height="${h}" rx="4"/>`).join('');
+
 const CORPOS = {
   capacitor: (p) => `
     <path d="M0 -44V-30M0 44V30" ${PERNA}/>
@@ -83,6 +89,51 @@ const CORPOS = {
     <text x="22" y="24" text-anchor="middle" class="t-ff">Q</text><path d="M17 12H27" stroke="${TINTA}" stroke-width="1.8" stroke-linecap="round"/>
     <rect x="-10" y="-12" width="20" height="22" rx="4" fill="${TINTA}"/>
     <text class="t-bit" x="0" y="5" text-anchor="middle">0</text>`,
+
+  // ---------- capítulo 8: do bit ao computador ----------
+  display: () => `
+    <path d="M-56 -54H-40M-56 -18H-40M-56 18H-40M-56 54H-40M56 -36H40M56 0H40M56 36H40" ${PERNA}/>
+    <rect x="-40" y="-68" width="80" height="136" rx="10" ${SOMBRA} transform="translate(3 5)"/>
+    <rect x="-40" y="-68" width="80" height="136" rx="10" fill="#141a22" stroke="#0a0e13" stroke-width="2.5"/>
+    ${[['a', -54], ['b', -18], ['c', 18], ['d', 54]].map(([n, y]) => `<text class="t-pino" x="-31" y="${y + 4}" text-anchor="middle">${n}</text>`).join('')}
+    ${[['e', -36], ['f', 0], ['g', 36]].map(([n, y]) => `<text class="t-pino" x="31" y="${y + 4}" text-anchor="middle">${n}</text>`).join('')}
+    <g transform="scale(.86)">${SETE_SEG}</g>`,
+
+  numero: () => `
+    <path d="M-40 -66V-52M0 -66V-52M40 -66V-52" ${PERNA}/>
+    <rect x="-52" y="-52" width="104" height="114" rx="10" ${SOMBRA} transform="translate(3 5)"/>
+    <rect x="-52" y="-52" width="104" height="114" rx="10" fill="#141a22" stroke="#0a0e13" stroke-width="2.5"/>
+    <text class="t-pino" x="-40" y="-37" text-anchor="middle">4</text><text class="t-pino" x="0" y="-37" text-anchor="middle">2</text><text class="t-pino" x="40" y="-37" text-anchor="middle">1</text>
+    <g transform="translate(0 15) scale(.92)">${SETE_SEG}</g>`,
+
+  somador: () => `
+    <path d="M-40 -44V-30M0 -44V-30M40 -44V-30M-20 44V30M20 44V30" ${PERNA}/>
+    <rect x="-52" y="-30" width="104" height="60" rx="8" ${SOMBRA} transform="translate(3 5)"/>
+    <rect class="forma" x="-52" y="-30" width="104" height="60" rx="8" fill="${PAPEL}" stroke="${TINTA}" stroke-width="2.5"/>
+    <text x="-40" y="-15" text-anchor="middle" class="t-ff">A</text><text x="0" y="-15" text-anchor="middle" class="t-ff">B</text><text x="38" y="-16" text-anchor="middle" class="t-ff peq">vem</text>
+    <text x="-20" y="24" text-anchor="middle" class="t-ff peq">vai</text><text x="20" y="24" text-anchor="middle" class="t-ff">S</text>
+    <text x="0" y="10" text-anchor="middle" class="t-simbolo">+</text>
+    <g class="duvida" transform="translate(-20 -12)"><circle r="11" fill="#ff6b4a"/><text class="t-interroga peq" y="5" text-anchor="middle">?</text></g>`,
+
+  contador: () => `
+    <path d="M-20 -44V-30M20 -44V-30M-40 44V30M0 44V30M40 44V30" ${PERNA}/>
+    <rect x="-52" y="-30" width="104" height="60" rx="8" ${SOMBRA} transform="translate(3 5)"/>
+    <rect class="forma" x="-52" y="-30" width="104" height="60" rx="8" fill="${PAPEL}" stroke="${TINTA}" stroke-width="2.5"/>
+    <path d="M-27 -29L-20 -20L-13 -29" fill="none" stroke="${TINTA}" stroke-width="2.2" stroke-linejoin="round"/>
+    <text x="20" y="-16" text-anchor="middle" class="t-ff peq">zera</text>
+    <text x="-40" y="24" text-anchor="middle" class="t-ff">4</text><text x="0" y="24" text-anchor="middle" class="t-ff">2</text><text x="40" y="24" text-anchor="middle" class="t-ff">1</text>
+    <rect x="-13" y="-12" width="26" height="22" rx="4" fill="${TINTA}"/>
+    <text class="t-bit" x="0" y="5" text-anchor="middle">0</text>`,
+
+  memoria: (p) => `
+    <path d="M-20 -56V-42M20 -56V-42M-40 56V42M0 56V42M40 56V42" ${PERNA}/>
+    <rect x="-52" y="-42" width="104" height="84" rx="8" ${SOMBRA} transform="translate(3 5)"/>
+    <rect class="forma" x="-52" y="-42" width="104" height="84" rx="8" fill="${PAPEL}" stroke="${TINTA}" stroke-width="2.5"/>
+    <text x="-20" y="-29" text-anchor="middle" class="t-ff peq">2</text><text x="20" y="-29" text-anchor="middle" class="t-ff peq">1</text>
+    <text x="-40" y="37" text-anchor="middle" class="t-ff peq">4</text><text x="0" y="37" text-anchor="middle" class="t-ff peq">2</text><text x="40" y="37" text-anchor="middle" class="t-ff peq">1</text>
+    ${(p.props?.dados ?? [0, 0, 0, 0]).slice(0, 4).map((v, k) => `<g class="gaveta g${k}" transform="translate(${k % 2 ? 2 : -46} ${k < 2 ? -24 : 0})">
+      <rect width="44" height="22" rx="5"/><text class="t-end" x="10" y="15" text-anchor="middle">${k}</text><text class="t-dado" x="30" y="16" text-anchor="middle">${v}</text></g>`).join('')}
+    <g class="duvida" transform="translate(44 -34)"><circle r="11" fill="#ff6b4a"/><text class="t-interroga peq" y="5" text-anchor="middle">?</text></g>`,
 
   servo: () => `
     <path d="M-36 40V26M0 40V26M36 40V26" ${PERNA}/>
@@ -212,7 +263,7 @@ const CORPOS = {
     ${t === 'xor' ? `<path d="M-30 -35Q0 -21 30 -35" fill="none" stroke="${PAPEL}" stroke-width="3" stroke-linecap="round"/>` : ''}
     <path class="forma" d="${forma}" fill="${PAPEL}" stroke="${TINTA}" stroke-width="2.5" stroke-linejoin="round"/>
     ${bolha ? `<circle class="forma" cx="0" cy="${fundo + 5}" r="5.5" fill="${PAPEL}" stroke="${TINTA}" stroke-width="2.5"/>` : ''}
-    <text x="0" y="${t === 'e' || t === 'nand' ? 7 : 6}" text-anchor="middle" class="t-porta${NOME_PORTA[t].length > 3 ? ' longo' : ''}">${NOME_PORTA[t]}</text>
+    <text x="0" y="${t === 'e' || t === 'nand' ? 7 : 6}" text-anchor="middle" class="t-porta${NOME_PORTA[t].length > 3 ? ' longo' : ''}"${(p.rot ?? 0) % 360 === 180 ? ' transform="rotate(180 0 2)"' : ''}>${NOME_PORTA[t]}</text>
     <text x="-20" y="-25" text-anchor="middle" class="t-duvida d-a">?</text>
     <text x="20" y="-25" text-anchor="middle" class="t-duvida d-b">?</text>`;
   },
@@ -480,6 +531,25 @@ export function atualizarPeca(el, peca, obs) {
       q('.t-bit').textContent = um ? '1' : '0';
       break;
     }
+    case 'display':
+    case 'numero':
+      for (const n of 'abcdefg') q(`.seg-${n}`).classList.toggle('on', (obs?.seg ?? '').includes(n));
+      el.classList.toggle('solta', obs?.falha === 'solta');
+      break;
+    case 'somador':
+      el.classList.toggle('solta', obs?.falha === 'solta');
+      el.classList.toggle('sobrecarga', obs?.falha === 'sobrecarga');
+      break;
+    case 'contador':
+      q('.t-bit').textContent = String(peca.estado?.n ?? 0);
+      el.classList.toggle('um', !!(peca.estado?.n ?? 0));
+      el.classList.toggle('sobrecarga', obs?.falha === 'sobrecarga');
+      break;
+    case 'memoria':
+      for (let k = 0; k < 4; k++) q(`.g${k}`)?.classList.toggle('atual', obs?.end === k);
+      el.classList.toggle('solta', obs?.falha === 'solta');
+      el.classList.toggle('sobrecarga', obs?.falha === 'sobrecarga');
+      break;
     case 'flipflop': {
       const um = !!peca.estado?.q;
       el.classList.toggle('um', um);

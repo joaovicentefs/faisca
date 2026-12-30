@@ -1,7 +1,7 @@
 # Faísca
 
 Jogo web em português que ensina eletrônica ligando fios com o dedo, do liga/desliga até o ESP32.
-Estado atual: os 7 capítulos, 108 fases. 1 liga/desliga e lógica com chaves (18), 2 relés (15), 3 diodos, transistores e MOSFETs (15), 4 portas lógicas (15), 5 memória, tempo e sinais (15), 6 ESP32 com programa em regras e código C++ (15), 7 prototipagem com servo, ponte H, infravermelho, tela, matriz de LED e MP3 (15). Modo Bancada, som e PWA que funciona sem internet.
+Estado atual: 8 capítulos, 123 fases. 1 liga/desliga e lógica com chaves (18), 2 relés (15), 3 diodos, transistores e MOSFETs (15), 4 portas lógicas (15), 5 memória, tempo e sinais (15), 6 ESP32 com programa em regras e código C++ (15), 7 prototipagem com servo, ponte H, infravermelho, tela, matriz de LED e MP3 (15), 8 do bit ao computador: display, somador, contador, memória e programa guardado (15). Modo Bancada, multímetro, revisão por capítulo, som e PWA que funciona sem internet.
 
 **Jogar:** https://joaovicentefs.github.io/faisca/
 
@@ -48,6 +48,8 @@ Com internet o app sempre busca a versão mais nova; sem internet usa a cópia g
 
 - **Entender** (de graça): cada peça ou ideia nova abre um cartão antes de montar, com o desenho, o nome de cada pino, o que ela faz e uma comparação do dia a dia. O botão Entender reabre os cartões da fase a qualquer hora, e todos ficam guardados em Cartões.
 - **Resposta** (custa uma estrela): mostra no tabuleiro o próximo fio. Depois dela, o botão vira **Fazer por mim**.
+- **Medir** (de graça): o botão no canto da mesa mostra, em cada fio, a tensão em volts e a corrente em miliampères.
+- **Revisão**: ao fechar um capítulo, cinco perguntas de múltipla escolha (`src/fases/revisao.js`). Errar não tira nada.
 - Os textos dos cartões ficam em `src/fases/conceitos.js`. `ENSINA`, no fim do arquivo, diz em que fase cada cartão aparece.
 
 ## Como o projeto está organizado

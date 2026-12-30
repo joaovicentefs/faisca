@@ -400,6 +400,58 @@ export const CONCEITOS = {
     pinos: [['v', '+', '5 V'], ['rx', 'RX', 'escuta: vem do GPIO17 da placa'], ['g', '−', 'GND']],
     notas: [REGRA('Quem fala (TX) liga em quem escuta (RX).')],
   },
+
+  // ---------- capítulo 8 ----------
+  display: {
+    titulo: 'Display de 7 segmentos', peca: { tipo: 'display' }, tipos: ['display'],
+    quadros: [{ legenda: 'tudo apagado' }, { legenda: 'b e c acesos: 1', obs: { seg: 'bc' } }],
+    oque: 'São sete LEDs em forma de traço, cada um com uma letra, de a até g. Cada traço acende quando o pino dele recebe 1. O número aparece conforme os traços acesos.',
+    notas: [COMO('O placar de um ginásio ou o visor do micro-ondas.'), N('As letras', 'Começam no traço de cima (a) e rodam como o ponteiro do relógio. O traço do meio é o g.')],
+  },
+  numero: {
+    titulo: 'Display numérico', peca: { tipo: 'numero' }, tipos: ['numero'],
+    quadros: [{ legenda: 'entradas em 0' }, { legenda: 'entradas 4 e 1 em 1', obs: { seg: 'acdfg' } }],
+    oque: 'É o display com um tradutor embutido, o decodificador. Ele recebe um número em binário por três entradas e acende sozinho os traços certos.',
+    pinos: [['b4', '4', 'vale 4 quando está em 1'], ['b2', '2', 'vale 2'], ['b1', '1', 'vale 1']],
+    notas: [N('Como ler', 'Some o peso das entradas que estão em 1. Com 4 e 1 ligadas, aparece 5.'), N('Sem fio', 'As entradas têm pull-down por dentro: sem fio, valem 0.')],
+  },
+  somador: {
+    titulo: 'Somador', peca: { tipo: 'somador' }, tipos: ['somador'],
+    oque: 'É o somador completo que você montou com portas no capítulo 4, dentro de um chip. Soma três bits e dá o resultado em dois: a soma e o vai-um.',
+    pinos: [['a', 'A', 'primeiro bit'], ['b', 'B', 'segundo bit'], ['cin', 'vem', 'o vai-um da casa anterior (sem fio, vale 0)'],
+            ['s', 'S', 'a soma: vale 1'], ['cout', 'vai', 'o vai-um: vale 2']],
+    notas: [COMO('Uma casa da conta armada: soma os algarismos e leva um para a casa do lado.')],
+  },
+  chipcontador: {
+    titulo: 'Contador num chip', peca: { tipo: 'contador' }, tipos: ['contador'],
+    oque: 'São os flip-flops em fila do capítulo 5, num chip. A cada subida do relógio ele soma 1, de 0 até 7, e depois recomeça. O visor do meio mostra onde está.',
+    pinos: [['ck', 'CK', 'relógio: cada subida de 0 para 1 soma 1'], ['zera', 'zera', 'em 1, volta para 0 na hora (sem fio, vale 0)'],
+            ['q4', '4', 'saída que vale 4'], ['q2', '2', 'saída que vale 2'], ['q1', '1', 'saída que vale 1']],
+  },
+  laco: {
+    titulo: 'Laço',
+    oque: 'Laço é fazer a contagem voltar ao começo quando chega a um ponto. Uma porta reconhece o número combinado e aperta o Zera do contador.',
+    notas: [COMO('A pista de corrida: passou pela linha de chegada, começa outra volta.'), N('Em programa', 'É o "repita" de qualquer linguagem. No Arduino, a função loop() é um laço que nunca termina.')],
+  },
+  memoria: {
+    titulo: 'Memória', peca: { tipo: 'memoria', props: { dados: [3, 1, 4, 1] } }, tipos: ['memoria'],
+    quadros: [{ legenda: 'endereço 0' }, { legenda: 'endereço 2', obs: { end: 2 } }],
+    oque: 'A memória é um armário de gavetas numeradas, cada uma com um número gravado. Você diz o número da gaveta, o endereço, e o que está nela sai em binário.',
+    pinos: [['a2', '2', 'endereço: bit que vale 2'], ['a1', '1', 'endereço: bit que vale 1'], ['d4', '4', 'dado: bit que vale 4'], ['d2', '2', 'dado: vale 2'], ['d1', '1', 'dado: vale 1']],
+    notas: [N('Este tipo', 'É só de leitura (ROM): o conteúdo já vem gravado e não se perde sem energia.')],
+  },
+  programa8: {
+    titulo: 'Programa guardado',
+    oque: 'Um contador ligado ao endereço da memória abre uma gaveta depois da outra, no ritmo do relógio. A lista de números gravados é o programa.',
+    notas: [COMO('Uma caixinha de música: o cilindro gira e cada pino toca a sua nota na hora certa.'),
+            N('O nome', 'Esse contador se chama contador de programa. Todo processador tem um.')],
+  },
+  instrucao: {
+    titulo: 'Instrução',
+    oque: 'Cada bit do número que sai da memória pode mandar numa coisa diferente. Um liga a luz, outros formam um número. Assim, um número só já é uma ordem completa.',
+    notas: [N('Exemplo', 'O 6 é 110 em binário: o bit 4 acende a luz e os bits 2 e 1 formam o número 2.'),
+            N('No processador', 'Uma parte da instrução diz o que fazer (somar, guardar, pular) e a outra diz com qual dado.')],
+  },
 };
 
 // Em que fase cada cartão aparece pela primeira vez, antes de montar.
@@ -413,6 +465,8 @@ export const ENSINA = {
   'c5-10': ['oscilador'], 'c5-11': ['relogio'], 'c5-13': ['ldr', 'divisor'],
   'c6-01': ['esp32'], 'c6-02': ['programa'], 'c6-04': ['entrada'], 'c6-05': ['pullupinterno'], 'c6-06': ['niveis'], 'c6-07': ['pinofraco'],
   'c6-09': ['pwm'], 'c6-10': ['pot', 'adc'],
+  'c8-01': ['display'], 'c8-03': ['numero'], 'c8-04': ['somador'], 'c8-08': ['chipcontador'], 'c8-11': ['laco'], 'c8-12': ['memoria'],
+  'c8-13': ['programa8'], 'c8-14': ['instrucao'],
   'c7-01': ['servo'], 'c7-04': ['ponteh'], 'c7-06': ['ir'], 'c7-08': ['oled'], 'c7-11': ['matriz'], 'c7-13': ['mp3'],
 };
 

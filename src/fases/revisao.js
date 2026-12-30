@@ -88,4 +88,16 @@ export const REVISAO = {
     Q('Na conversa serial, o TX (quem fala) de um lado liga em qual pino do outro?', ['No RX, quem escuta', 'No TX, quem fala', 'No GND'],
       'Quem fala liga em quem escuta.'),
   ],
+  8: [
+    Q('O que é um display de 7 segmentos?', ['Sete LEDs em forma de traço', 'Uma tela com milhares de pontos', 'Um contador com sete posições'],
+      'Cada traço é um LED com letra, de a até g. O número depende de quais acendem.'),
+    Q('As entradas 4 e 1 do display numérico estão em 1 e a 2 está em 0. O que aparece?', ['5', '3', '41'],
+      'Some o peso das entradas em 1: 4 + 1 dá 5.'),
+    Q('Para somar números de duas casas, o "vai" de um somador liga onde?', ['No "vem" do somador da casa seguinte', 'No "vem" dele mesmo', 'Direto no display'],
+      'É a conta armada: o vai-um de uma casa entra na soma da casa ao lado.'),
+    Q('O que o contador de programa faz?', ['Aponta qual é o próximo passo na memória', 'Conta quantos programas existem', 'Mede a velocidade do relógio'],
+      'A cada batida do relógio ele soma 1 e a memória entrega a ordem seguinte.'),
+    Q('Num laço, o que faz a contagem voltar ao começo?', ['Uma porta reconhece o número e aciona o Zera', 'O relógio para de bater', 'A memória fica cheia'],
+      'Quando a contagem chega ao ponto combinado, o contador é zerado e tudo recomeça.'),
+  ],
 };

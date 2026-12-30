@@ -44,6 +44,8 @@ const PALAVRA = {
   oled: { texto: 'mostrando o texto', numero: 'mostrando o número', off: 'apagada' },
   matriz: { feliz: 'com a carinha feliz', triste: 'com a carinha triste', coracao: 'com o coração', off: 'apagada' },
   mp3: { t1: 'tocando a faixa 1', t2: 'tocando a faixa 2', off: 'em silêncio' },
+  display: { ...Object.fromEntries(Array.from({ length: 10 }, (_, n) => [`d${n}`, `mostrando ${n}`])), on: 'com traços que não formam número', off: 'apagado' },
+  numero: { ...Object.fromEntries(Array.from({ length: 8 }, (_, n) => [`d${n}`, `mostrando ${n}`])), off: 'apagado', pisca: 'trocando de número sozinho' },
 };
 // palavras que valem para qualquer saída nas fases com relógio
 const PALAVRA_TEMPO = { pisca: 'piscando', vivo: 'ainda com luz' };
@@ -324,7 +326,7 @@ function explicar(teste, res, circ) {
   if (res.falhas.some((f) => f.tipo === 'invertido')) return 'O capacitor está ao contrário. O lado da faixa clara (−) vai para o GND.';
   if (res.falhas.some((f) => f.tipo === 'instavel')) return 'A porta está realimentada sem atraso e não assenta. O sinal volta pelo resistor, e o capacitor vai da entrada ao GND.';
   if (res.falhas.some((f) => f.tipo === 'sobrecarga')) return 'Tem saída lógica sobrecarregada. Saída só se liga em entrada de porta ou em luz, nunca em outra saída.';
-  if (res.falhas.some((f) => f.tipo === 'solta')) return 'Tem porta com uma entrada solta, marcada com "?". Entrada solta não é 0 nem 1: ligue as duas.';
+  if (res.falhas.some((f) => f.tipo === 'solta')) return 'Tem entrada solta, marcada com "?". Entrada solta não é 0 nem 1: ligue todas, nem que seja no GND.';
   if (res.falhas.some((f) => f.tipo === 'flutua')) return 'O gate do MOSFET está solto. Falta um resistor de pull-down dele até o GND.';
   if (picoVale(fase) && res.falhas.some((f) => f.tipo === 'pico')) return 'Pico de tensão ao cortar a bobina. Falta o diodo de roda-livre em paralelo com ela.';
   const quando = teste.rotulo ?? textoQuando(teste, circ);

@@ -39,6 +39,16 @@ export const GEOMETRIA = {
     cs: { x: -60, y: 40, dir: ESQ, rotulo: 'CS' }, clk: { x: -60, y: 80, dir: ESQ, rotulo: 'CLK' } } },
   pot:        { meia: [40, 40], pinos: { a: { x: -36, y: 40, dir: BAIXO, rotulo: '+' }, w: { x: 0, y: 40, dir: BAIXO }, b: { x: 36, y: 40, dir: BAIXO, rotulo: '−' } } },
   chave01:    { meia: [28, 30], pinos: { y: { x: 0, y: 30, dir: BAIXO } } },
+  display:    { meia: [56, 72], pinos: {
+    a: { x: -56, y: -54, dir: ESQ }, b: { x: -56, y: -18, dir: ESQ }, c: { x: -56, y: 18, dir: ESQ }, d: { x: -56, y: 54, dir: ESQ },
+    e: { x: 56, y: -36, dir: DIR }, f: { x: 56, y: 0, dir: DIR }, g: { x: 56, y: 36, dir: DIR } } },
+  numero:     { meia: [56, 66], pinos: { b4: { x: -40, y: -66, dir: CIMA }, b2: { x: 0, y: -66, dir: CIMA }, b1: { x: 40, y: -66, dir: CIMA } } },
+  somador:    { meia: [56, 44], pinos: {
+    a: { x: -40, y: -44, dir: CIMA }, b: { x: 0, y: -44, dir: CIMA }, cin: { x: 40, y: -44, dir: CIMA }, cout: { x: -20, y: 44, dir: BAIXO }, s: { x: 20, y: 44, dir: BAIXO } } },
+  contador:   { meia: [56, 44], pinos: {
+    ck: { x: -20, y: -44, dir: CIMA }, zera: { x: 20, y: -44, dir: CIMA }, q4: { x: -40, y: 44, dir: BAIXO }, q2: { x: 0, y: 44, dir: BAIXO }, q1: { x: 40, y: 44, dir: BAIXO } } },
+  memoria:    { meia: [56, 56], pinos: {
+    a2: { x: -20, y: -56, dir: CIMA }, a1: { x: 20, y: -56, dir: CIMA }, d4: { x: -40, y: 56, dir: BAIXO }, d2: { x: 0, y: 56, dir: BAIXO }, d1: { x: 40, y: 56, dir: BAIXO } } },
   ledlog:     { meia: [22, 34], pinos: { a: { x: 0, y: -34, dir: CIMA } } },
   inversor:   { meia: [28, 40], pinos: { a: { x: 0, y: -40, dir: CIMA }, y: { x: 0, y: 40, dir: BAIXO } } },
   porta:      { meia: [34, 40], pinos: { a: { x: -20, y: -40, dir: CIMA }, b: { x: 20, y: -40, dir: CIMA }, y: { x: 0, y: 40, dir: BAIXO } } },

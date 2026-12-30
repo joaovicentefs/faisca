@@ -14,7 +14,7 @@ const K_MIN = 0.4, K_MAX = 2.6;
 
 const VALORES_R = [100, 220, 1000, 10000];
 const CORES_LED = ['vermelho', 'verde', 'azul', 'amarelo'];
-const PADRAO = { esp32: { esq: ['3v3', 'g34', 'g4', 'gnd'], dir: ['g2', 'g18', 'g5', '5v'], regras: [] }, capacitor: { c: 100 }, resistor: { r: 220 }, led: { cor: 'vermelho' }, trilha: { n: 4, passo: 60, cor: 'gnd' } };
+const PADRAO = { esp32: { esq: ['3v3', 'g34', 'g4', 'gnd'], dir: ['g2', 'g18', 'g5', '5v'], regras: [] }, capacitor: { c: 100 }, resistor: { r: 220 }, led: { cor: 'vermelho' }, trilha: { n: 4, passo: 60, cor: 'gnd' }, memoria: { dados: [3, 1, 4, 1] } };
 
 export function criarTabuleiro(svg, cb = {}) {
   svg.innerHTML = `
@@ -378,7 +378,7 @@ export function criarTabuleiro(svg, cb = {}) {
   // Mexeu num fio: as memórias (flip-flops) voltam a zero, como se o circuito fosse religado.
   // Sem isso, encostar um fio num relógio já em 1 contaria como um pulso que ninguém deu.
   function religar() {
-    for (const p of st.circ.pecas) if (p.tipo === 'flipflop') { delete p.estado.q; delete p.estado.ckAnt; }
+    for (const p of st.circ.pecas) if (p.tipo === 'flipflop' || p.tipo === 'contador') { delete p.estado.q; delete p.estado.n; delete p.estado.s; delete p.estado.ckAnt; }
   }
 
   function removerFio(id) {

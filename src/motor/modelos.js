@@ -32,6 +32,20 @@ const saidaLogica = (alto) => [{ t: 'V', p: 'y', n: '#', v: alto ? 5 : 0, r: 50,
 const sobrecarga = (I) => (Math.abs(I[0] ?? 0) > I_LOGICA_MAX ? 'sobrecarga' : null);
 const evoluirLogica = (p, obs) => (obs.alvo !== !!p.estado?.y ? { y: obs.alvo } : null);
 
+// Chips do capítulo 8: várias saídas lógicas guardadas em estado.s (pino → bit), e entradas que não podem ficar soltas.
+// Segmentos acesos de cada algarismo, de 0 a 9, no display de 7 segmentos.
+export const SEGMENTOS = ['abcdef', 'bc', 'abdeg', 'abcdg', 'bcfg', 'acdfg', 'acdefg', 'abc', 'abcdefg', 'abcdfg'];
+const saidasChip = (p, pinos) => pinos.map((o) => ({ t: 'V', p: o, n: '#', v: p.estado?.s?.[o] ? 5 : 0, r: 50, imax: 1 }));
+const entradasChip = (pinos) => pinos.map((i) => ({ t: 'R', a: i, b: '#', g: 1 / 1e6 }));
+// Lê as entradas: devolve os bits e quais ficaram soltas. Tudo solto é chip ainda não ligado (sem falha).
+const lerChip = (V, viv, pinos) => {
+  const soltas = pinos.filter((i) => !viv?.[i]);
+  return { soltas, bits: pinos.map((i) => V[i] > V_LOGICO), pronto: !soltas.length, falha: soltas.length && soltas.length < pinos.length ? 'solta' : null };
+};
+const sobrecargaChip = (I, n) => (I.slice(0, n).some((i) => Math.abs(i ?? 0) > I_LOGICA_MAX) ? 'sobrecarga' : null);
+const evoluirChip = (p, obs) => (Object.keys(obs.alvo).some((o) => !!p.estado?.s?.[o] !== !!obs.alvo[o]) ? { s: obs.alvo } : null);
+const bitsDe = (n, pinos) => Object.fromEntries(pinos.map((o, k) => [o, !!((n >> (pinos.length - 1 - k)) & 1)]));
+
 export const MODELOS = {
   fonte: {
     nome: 'Fonte 5 V',
@@ -341,6 +355,84 @@ export const MODELOS = {
       return { i: I[0] ?? 0, soltas, alvo, nivel: p.estado?.y ? 'on' : 'off', falha: sobrecarga(I) ?? (soltas.length === 1 ? 'solta' : null) };
     },
     evoluir: evoluirLogica,
+  },
+
+  display: {
+    nome: 'Display de traços',
+    pinos: ['a', 'b', 'c', 'd', 'e', 'f', 'g'],
+    saida: true,
+    // Sete LEDs em forma de traço, cada um com resistor e GND embutidos. O conjunto aceso forma (ou não) um algarismo.
+    elementos: () => ['a', 'b', 'c', 'd', 'e', 'f', 'g'].map((x) => ({ t: 'R', a: x, b: '#', g: 1 / 1000 })),
+    observar: (p, V) => {
+      const seg = ['a', 'b', 'c', 'd', 'e', 'f', 'g'].filter((x) => V[x] > V_LOGICO).join('');
+      const n = SEGMENTOS.indexOf(seg);
+      return { seg, nivel: !seg ? 'off' : n >= 0 ? `d${n}` : 'on' };
+    },
+  },
+
+  numero: {
+    nome: 'Display',
+    pinos: ['b4', 'b2', 'b1'],
+    saida: true,
+    porValor: true,   // "piscar", para ele, é trocar de número
+    // Display com o decodificador embutido: recebe um número em binário (pesos 4, 2 e 1) e acende os traços certos.
+    // As entradas têm pull-down interno: sem fio, valem 0.
+    elementos: () => ['b4', 'b2', 'b1'].map((i) => ({ t: 'R', a: i, b: '#', g: 1 / 100000 })),
+    observar: (p, V, I, viv) => {
+      const bit = (i) => (viv?.[i] && V[i] > V_LOGICO ? 1 : 0);
+      const valor = bit('b4') * 4 + bit('b2') * 2 + bit('b1');
+      return { valor, seg: SEGMENTOS[valor], nivel: `d${valor}` };
+    },
+  },
+
+  somador: {
+    nome: 'Somador',
+    pinos: ['a', 'b', 'cin', 'cout', 's'],
+    umPorVez: true,
+    // Soma três bits (A, B e o vai-um que vem da casa anterior): sai a soma (S) e o vai-um para a casa seguinte.
+    // A entrada "vem" tem pull-down interno: sem fio, vale 0 (é a primeira casa da conta).
+    elementos: (p) => [...saidasChip(p, ['cout', 's']), ...entradasChip(['a', 'b']), { t: 'R', a: 'cin', b: '#', g: 1 / 100000 }],
+    observar: (p, V, I, viv) => {
+      const { soltas, bits, pronto, falha } = lerChip(V, viv, ['a', 'b']);
+      const n = pronto ? bits[0] + bits[1] + (viv?.cin && V.cin > V_LOGICO ? 1 : 0) : 0;
+      return { soltas, alvo: { cout: n >= 2, s: n % 2 === 1 }, valor: n, falha: sobrecargaChip(I, 2) ?? falha, nivel: n ? 'on' : 'off' };
+    },
+    evoluir: evoluirChip,
+  },
+
+  contador: {
+    nome: 'Contador',
+    pinos: ['ck', 'zera', 'q4', 'q2', 'q1'],
+    // Conta de 0 a 7 em binário: soma 1 a cada subida do relógio. Zera em 1 volta a contagem para 0 na hora.
+    // O pino Zera tem pull-down interno: sem fio, vale 0.
+    elementos: (p) => [...saidasChip(p, ['q4', 'q2', 'q1']), ...entradasChip(['ck']), { t: 'R', a: 'zera', b: '#', g: 1 / 100000 }],
+    observar: (p, V, I, viv) => ({
+      ck: !!viv?.ck && V.ck > (p.estado?.ckAnt ? 1.5 : V_LOGICO), zera: !!viv?.zera && V.zera > V_LOGICO,
+      valor: p.estado?.n ?? 0, falha: sobrecargaChip(I, 3), nivel: (p.estado?.n ?? 0) ? 'on' : 'off',
+    }),
+    evoluir: (p, obs) => {
+      const n = p.estado?.n ?? 0;
+      if (p.estado?.ckAnt === undefined) return { ckAnt: obs.ck, n: 0, s: bitsDe(0, ['q4', 'q2', 'q1']) };
+      if (obs.zera) return n !== 0 || obs.ck !== p.estado.ckAnt ? { ckAnt: obs.ck, n: 0, s: bitsDe(0, ['q4', 'q2', 'q1']) } : null;
+      if (obs.ck && !p.estado.ckAnt) { const m = (n + 1) % 8; return { ckAnt: true, n: m, s: bitsDe(m, ['q4', 'q2', 'q1']) }; }
+      if (!obs.ck && p.estado.ckAnt) return { ckAnt: false };
+      return null;
+    },
+  },
+
+  memoria: {
+    nome: 'Memória',
+    pinos: ['a2', 'a1', 'd4', 'd2', 'd1'],
+    umPorVez: true,
+    // Memória só de leitura com 4 gavetas (props.dados, números de 0 a 7): o endereço escolhe a gaveta e o número dela sai em binário.
+    elementos: (p) => [...saidasChip(p, ['d4', 'd2', 'd1']), ...entradasChip(['a2', 'a1'])],
+    observar: (p, V, I, viv) => {
+      const { soltas, bits, pronto, falha } = lerChip(V, viv, ['a2', 'a1']);
+      const end = pronto ? bits[0] * 2 + bits[1] * 1 : null;
+      const valor = end === null ? 0 : (p.props?.dados ?? [0, 0, 0, 0])[end] ?? 0;
+      return { soltas, end, valor, alvo: bitsDe(valor, ['d4', 'd2', 'd1']), falha: sobrecargaChip(I, 3) ?? falha, nivel: valor ? 'on' : 'off' };
+    },
+    evoluir: evoluirChip,
   },
 
   pot: {

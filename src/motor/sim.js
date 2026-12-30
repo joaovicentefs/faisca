@@ -287,7 +287,7 @@ export function avancar(circ) {
       }
     }
     if (m.saida) {
-      const ligada = res.pecas[p.id].nivel !== 'off';
+      const ligada = m.porValor ? res.pecas[p.id].nivel : res.pecas[p.id].nivel !== 'off';
       if (p.estado.ult !== undefined && ligada !== p.estado.ult) p.estado.mud = [...(p.estado.mud ?? []).slice(-3), t];
       p.estado.ult = ligada;
       res.pecas[p.id].pisca = piscando(p, t);

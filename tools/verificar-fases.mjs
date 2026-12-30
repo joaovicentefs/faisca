@@ -12,7 +12,7 @@ import { todosOsPinos, meiaExtensao, pinoLocal } from '../src/pecas/geometria.js
 import { REVISAO } from '../src/fases/revisao.js';
 import { CONCEITOS, ENSINA, tipoDaPeca, conceitoDaPeca, conceitosDaFase } from '../src/fases/conceitos.js';
 
-const NIVEIS = new Set(['on', 'fraco', 'off', 'horario', 'anti', 'oscila', 'pisca', 'vivo', 'a0', 'a90', 'a180', 'texto', 'numero', 'feliz', 'triste', 'coracao', 't1', 't2']);
+const NIVEIS = new Set(['on', 'fraco', 'off', 'horario', 'anti', 'oscila', 'pisca', 'vivo', 'a0', 'a90', 'a180', 'texto', 'numero', 'feliz', 'triste', 'coracao', 't1', 't2', ...Array.from({ length: 10 }, (_, n) => `d${n}`)]);
 const erros = [];
 let checagens = 0;
 const ok = (cond, fase, msg) => { checagens++; if (!cond) erros.push(`[${fase}] ${msg}`); };
